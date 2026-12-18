@@ -1,0 +1,35 @@
+Machine Learning Fundamentals
+
+Machine learning is a branch of artificial intelligence in which a computer learns patterns from data instead of following rules written by a person. A machine learning system is trained on examples and then makes predictions on new examples. The quality of the data has a large effect on the quality of the model.
+
+Types of Machine Learning
+
+Supervised learning uses labeled examples, where each input has a correct output. A model learns to map inputs to outputs. Classification predicts a category, such as spam or not spam. Regression predicts a number, such as the price of a house.
+
+Unsupervised learning uses data without labels. Clustering groups similar items together. Dimensionality reduction compresses many features into fewer features while keeping the most important information.
+
+Reinforcement learning trains an agent to take actions in an environment. The agent receives rewards and penalties and learns a policy that maximises total reward over time.
+
+The Machine Learning Workflow
+
+A typical project has several steps. First, define the problem and the success measure. Second, collect and clean the data. Third, split the data into a training set, a validation set and a test set. Fourth, choose a model and train it. Fifth, evaluate the model on data it has not seen. Finally, deploy the model and monitor it over time.
+
+Features and Labels
+
+A feature is an input variable used for prediction. A label is the target output in supervised learning. Good features make learning easier. Feature engineering creates new features from raw data, for example turning a date into day of week and month.
+
+Overfitting and Underfitting
+
+Overfitting happens when a model learns the training data too well, including its noise, and performs poorly on new data. Underfitting happens when a model is too simple to capture the pattern in the data. Regularisation, more data and cross-validation help reduce overfitting.
+
+Evaluation Metrics
+
+Accuracy is the share of correct predictions. It can be misleading when classes are unbalanced. Precision is the share of positive predictions that are correct. Recall is the share of real positive cases that the model finds. The F1 score is the harmonic mean of precision and recall. For regression, common metrics are mean absolute error and mean squared error.
+
+Neural Networks
+
+A neural network is a model made of layers of connected units. Each unit computes a weighted sum of its inputs and applies an activation function. Deep networks have many layers. They learn features automatically from raw data. Training uses gradient descent to reduce a loss function.
+
+Responsible Machine Learning
+
+Models can inherit bias from data. Teams should check performance for different groups, document the limits of a model and keep a human check on important decisions.

@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DocuMind AI</title>
+  <meta name="description" content="DocuMind AI - Intelligent Document Retrieval and Chunking Analytics">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236366f1'/%3E%3Cstop offset='1' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M10 7h8l4 4v14H10z' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M18 7v4h4M13 15h6M13 19h6' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 3h8l4 4v14H6z"></path>
+            <path d="M14 3v4h4"></path>
+            <path d="M9 12h6"></path>
+            <path d="M9 16h6"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">DocuMind AI</span>
+          <span class="brand-subtitle">Intelligent Document Retrieval and Chunking Analytics</span>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Sections">
+        <button class="nav-item active" data-goto="overview" title="Overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+          </svg>
+          <span class="nav-label">Overview</span>
+        </button>
+        <button class="nav-item" data-goto="ingestion" title="Document Ingestion">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 16V4"></path>
+            <path d="M7 9l5-5 5 5"></path>
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path>
+          </svg>
+          <span class="nav-label">Document Ingestion</span>
+        </button>
+        <button class="nav-item" data-goto="chunks" title="Chunk Explorer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6h16"></path>
+            <path d="M4 12h16"></path>
+            <path d="M4 18h10"></path>
+          </svg>
+          <span class="nav-label">Chunk Explorer</span>
+        </button>
+        <button class="nav-item" data-goto="evaluation" title="Evaluation Dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3v18h18"></path>
+            <rect x="7" y="11" width="3" height="7" rx="0.8"></rect>
+            <rect x="12" y="7" width="3" height="11" rx="0.8"></rect>
+            <rect x="17" y="13" width="3" height="5" rx="0.8"></rect>
+          </svg>
+          <span class="nav-label">Evaluation Dashboard</span>
+        </button>
+        <button class="nav-item" data-goto="recommendation" title="Intelligent Recommendation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"></path>
+          </svg>
+          <span class="nav-label">Intelligent Recommendation</span>
+        </button>
+        <button class="nav-item" data-goto="chat" title="Document Chat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.9A8 8 0 1 1 21 12z"></path>
+          </svg>
+          <span class="nav-label">Document Chat</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="footer-text">
+          <span class="status-dot"></span>
+          <span>Local API · Phase 7</span>
+        </div>
+        <span class="footer-note">No external services. Uploads stay in this session.</span>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn" id="menuToggle" aria-label="Toggle sidebar" title="Toggle sidebar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16"></path>
+            <path d="M4 12h16"></path>
+            <path d="M4 17h16"></path>
+          </svg>
+        </button>
+        <div class="topbar-title">
+          <h1 id="pageTitle">Overview</h1>
+          <p id="pageSubtitle">Runtime state and pipeline status</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="chip" id="chipEmbedding">Embedding: loading...</span>
+          <span class="chip" id="chipStore">Store: loading...</span>
+          <button class="btn btn-ghost btn-sm" id="clearSessionBtn" title="Clear documents, indexes, results and chat for this session">Clear session</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- Overview -->
+        <section class="view active" id="view-overview" data-view="overview" aria-label="Overview">
+          <div class="panel hero-panel">
+            <div class="hero-copy">
+              <span class="eyebrow">Intelligent RAG pipeline</span>
+              <h2>Intelligent Document Retrieval and Chunking Analytics</h2>
+              <p>Ingest PDF and TXT documents, compare fixed-size, recursive and semantic chunking with labeled evidence, read transparent recommendations, and ask grounded questions with citations.</p>
+              <div class="hero-actions">
+                <button class="btn btn-primary" data-goto="ingestion">Ingest documents</button>
+                <button class="btn btn-ghost" data-goto="evaluation">Open evaluation dashboard</button>
+              </div>
+            </div>
+            <div class="pipeline-diagram" aria-label="Pipeline diagram">
+              <div class="pipe-step"><span class="pipe-num">1</span>Ingestion</div>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <div class="pipe-step"><span class="pipe-num">2</span>Chunking</div>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <div class="pipe-step"><span class="pipe-num">3</span>Embeddings</div>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <div class="pipe-step"><span class="pipe-num">4</span>Vector store</div>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <div class="pipe-step"><span class="pipe-num">5</span>Evaluation</div>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <div class="pipe-step"><span class="pipe-num">6</span>Recommendation</div>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <div class="pipe-step"><span class="pipe-num">7</span>Document chat</div>
+            </div>
+          </div>
+
+          <div class="metric-grid" id="overviewMetrics"></div>
+          <div id="overviewAlert"></div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <h3>Runtime</h3>
+              <div id="runtimePanel"></div>
+            </div>
+            <div class="panel">
+              <h3>Active collection</h3>
+              <div id="collectionPanel"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="section-head">
+              <h3>Loaded documents</h3>
+              <span class="hint" id="overviewDocsHint"></span>
+            </div>
+            <div id="overviewDocs"></div>
+          </div>
+        </section>
+
+        <!-- Document Ingestion -->
+        <section class="view" id="view-ingestion" data-view="ingestion" aria-label="Document Ingestion">
+          <div class="panel">
+            <div class="section-head">
+              <h2>Document Ingestion</h2>
+              <p class="hint">Use the built-in sample documents or upload PDF and TXT files. Uploaded files stay in this session only. File content is never executed and never sent to an external service.</p>
+            </div>
+            <div id="ingestAlert"></div>
+
+            <div class="source-tabs" role="tablist" aria-label="Document source">
+              <button type="button" class="source-tab active" data-source="sample" role="tab" aria-selected="true">Built-in sample documents</button>
+              <button type="button" class="source-tab" data-source="upload" role="tab" aria-selected="false">Upload PDF or TXT files</button>
+            </div>
+
+            <div class="source-panel" id="sampleSourcePanel">
+              <p class="hint">Four sample files about Python, Artificial Intelligence, Machine Learning and Retrieval-Augmented Generation.</p>
+              <div id="sampleFiles"></div>
+            </div>
+
+            <div class="source-panel hidden" id="uploadSourcePanel">
+              <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload PDF or TXT files">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 16V4"></path>
+                  <path d="M7 9l5-5 5 5"></path>
+                  <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path>
+                </svg>
+                <strong>Drop PDF or TXT files here</strong>
+                <span>or click to browse · max 5 MB per file, 20 files</span>
+                <input type="file" id="fileInput" multiple accept=".pdf,.txt" hidden>
+              </div>
+              <div id="uploadError"></div>
+              <div id="pendingFiles"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>Chunk settings</h3>
+            <div class="form-grid">
+              <label>Chunk size (characters)
+                <input type="number" id="chunkSize" min="50" max="5000" step="50" value="500">
+              </label>
+              <label>Chunk overlap (characters)
+                <input type="number" id="chunkOverlap" min="0" max="4999" step="10" value="100">
+              </label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="processAll" checked>
+              <span>Process all three strategies (fixed-size, recursive, semantic)</span>
+            </label>
+            <div class="strategy-grid" id="strategyPick">
+              <label class="strategy-card">
+                <input type="checkbox" value="fixed" checked disabled>
+                <span><strong>Fixed-size</strong><small>Splits text into equal character windows with overlap.</small></span>
+              </label>
+              <label class="strategy-card">
+                <input type="checkbox" value="recursive" checked disabled>
+                <span><strong>Recursive</strong><small>Splits by paragraphs, lines, sentences and words.</small></span>
+              </label>
+              <label class="strategy-card">
+                <input type="checkbox" value="semantic" checked disabled>
+                <span><strong>Semantic</strong><small>Splits where sentence embedding similarity drops.</small></span>
+              </label>
+            </div>
+            <div class="process-row">
+              <button class="btn btn-primary" id="processBtn">Process documents</button>
+              <span class="hint" id="processHint">All indexes are built on CPU. The existing embedding model is reused.</span>
+            </div>
+            <div class="progress hidden" id="processProgress">
+              <div class="spinner" aria-hidden="true"></div>
+              <span id="processProgressText">Processing documents...</span>
+              <div class="progress-track"><div class="progress-bar"></div></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>Current indexes</h3>
+            <div id="ingestResult"></div>
+          </div>
+        </section>
+
+        <!-- Chunk Explorer -->
+        <section class="view" id="view-chunks" data-view="chunks" aria-label="Chunk Explorer">
+          <div id="chunksEmpty"></div>
+          <div id="chunksContent" class="hidden">
+            <div class="panel filter-bar">
+              <label>Strategy
+                <select id="chunkStrategy"></select>
+              </label>
+              <label>Document
+                <select id="chunkDocument"></select>
+              </label>
+              <label>Search
+                <input type="search" id="chunkSearch" placeholder="Search chunk text, ID or source">
+              </label>
+              <label>Per page
+                <select id="chunkPageSize">
+                  <option value="6">6</option>
+                  <option value="10" selected>10</option>
+                  <option value="20">20</option>
+                  <option value="50">50</option>
+                </select>
+              </label>
+            </div>
+            <div class="metric-grid" id="chunkStats"></div>
+            <div id="chunkList" class="chunk-list"></div>
+            <div class="pagination" id="chunkPagination"></div>
+          </div>
+        </section>
+
+        <!-- Evaluation Dashboard -->
+        <section class="view" id="view-evaluation" data-view="evaluation" aria-label="Evaluation Dashboard">
+          <div class="grid-2">
+            <div class="panel">
+              <h3>Built-in sample evaluation</h3>
+              <p class="hint">Runs the labeled sample questions on the built-in sample documents for all three strategies. Metrics use verified evidence passages. Accuracy is never guessed.</p>
+              <div class="kv" id="sampleDatasetInfo"></div>
+              <div class="action-row">
+                <button class="btn btn-primary" id="runSampleEvalBtn">Run sample evaluation</button>
+              </div>
+              <div class="progress hidden" id="evalProgress">
+                <div class="spinner" aria-hidden="true"></div>
+                <span id="evalProgressText">Running evaluation on CPU...</span>
+                <div class="progress-track"><div class="progress-bar"></div></div>
+              </div>
+              <div id="evalSampleAlert"></div>
+            </div>
+
+            <div class="panel">
+              <h3>Current collection</h3>
+              <div id="evalCurrentInfo"></div>
+              <div id="customEvalBox"></div>
+              <div id="evalCustomAlert"></div>
+            </div>
+          </div>
+
+          <div id="evalResults"></div>
+        </section>
+
+        <!-- Intelligent Recommendation -->
+        <section class="view" id="view-recommendation" data-view="recommendation" aria-label="Intelligent Recommendation">
+          <div class="panel mode-bar">
+            <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="Recommendation mode">
+              <button type="button" class="mode-tab" data-mode="accuracy_first" role="tab">Accuracy-first</button>
+              <button type="button" class="mode-tab" data-mode="speed_first" role="tab">Speed-first</button>
+              <button type="button" class="mode-tab active" data-mode="balanced" role="tab">Balanced</button>
+            </div>
+            <p class="hint">Scores come from measured evaluation results only: min-max normalized metrics with the documented weights and tolerances for each mode.</p>
+          </div>
+          <div id="recommendationBody"></div>
+        </section>
+
+        <!-- Document Chat -->
+        <section class="view" id="view-chat" data-view="chat" aria-label="Document Chat">
+          <div id="chatEmpty"></div>
+          <div id="chatContent" class="hidden">
+            <div class="panel chat-controls">
+              <label>Strategy
+                <select id="chatStrategy"></select>
+              </label>
+              <label>Top-k retrieval
+                <select id="chatTopK">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5" selected>5</option>
+                  <option value="6">6</option>
+                  <option value="7">7</option>
+                  <option value="8">8</option>
+                  <option value="9">9</option>
+                  <option value="10">10</option>
+                </select>
+              </label>
+              <label>Answer mode
+                <select id="chatMode">
+                  <option value="extractive">Extractive (no model needed)</option>
+                  <option value="generative">Generative RAG (local Ollama, if available)</option>
+                </select>
+              </label>
+              <label title="Heuristic similarity threshold for sufficient evidence. Not a calibrated probability.">Min similarity
+                <input type="number" id="chatMinSim" min="0" max="1" step="0.05" value="0.20">
+              </label>
+              <button type="button" class="btn btn-ghost btn-sm" id="clearChatBtn">Clear chat</button>
+            </div>
+            <div class="hint" id="ollamaNote"></div>
+            <div id="chatAlert"></div>
+            <div class="suggestions" id="chatSuggestions"></div>
+            <div class="chat-log" id="chatLog"></div>
+            <form class="chat-form" id="chatForm">
+              <textarea id="chatInput" rows="2" placeholder="Ask a question about the processed documents..." aria-label="Question"></textarea>
+              <button type="submit" class="btn btn-primary" id="chatSendBtn">Ask</button>
+            </form>
+            <p class="hint">Answers use the existing indexes. Indexes are not rebuilt per question. Retrieved passages and similarity scores are always shown so you can check the evidence.</p>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+  </div>
+  <script src="/js/app.js"></script>
+</body>
+</html>

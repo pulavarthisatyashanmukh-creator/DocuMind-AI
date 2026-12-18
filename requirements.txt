@@ -1,0 +1,30 @@
+# DocuMind AI - core dependencies (Python 3.12 / Windows / CPU)
+# These packages install and import on a standard Windows machine.
+# The core install gives full retrieval with the NumPy fallback embedder
+# and the NumPy vector store.
+
+# Core data handling
+# NumPy 2 is needed by the Streamlit table/chart stack (pyarrow).
+numpy>=2.0,<3.0
+pandas>=2.2
+
+# Document ingestion
+pypdf>=4.2
+
+# Web interface (Phase 7): FastAPI backend and static HTML/CSS/JS frontend
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9
+
+# Streamlit interface (Phase 6 backup, kept functional)
+streamlit>=1.36
+
+# Optional local LLM (Ollama HTTP API, Phase 6) and model downloads
+requests>=2.32
+huggingface_hub>=0.23
+
+# Automated tests (httpx is needed by FastAPI TestClient)
+pytest>=8.0
+httpx>=0.27
+
+# Optional neural and FAISS extras are in requirements-optional.txt.

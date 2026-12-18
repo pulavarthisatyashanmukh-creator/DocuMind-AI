@@ -1,0 +1,27 @@
+# DocuMind AI - optional neural and vector extras (CPU only)
+#
+# Install all:
+#   python -m pip install -r requirements-optional.txt
+#
+# The project works without any of these:
+#   - no neural backend -> lexical hash fallback embedder (not neural)
+#   - no FAISS -> NumPy cosine similarity vector store
+
+# --- Option 1: ONNX Runtime neural embeddings (no PyTorch needed) ---
+# Verified working on this project (Windows 11, Python 3.12, CPU).
+# Model files come from Hugging Face repository Xenova/all-MiniLM-L6-v2.
+# Run: python -m scripts.fetch_onnx_model
+onnxruntime>=1.17
+tokenizers>=0.15
+
+# --- Option 2: Sentence Transformers neural embeddings (preferred) ---
+# Needs PyTorch CPU. On some Windows machines Smart App Control or an
+# organization policy blocks the PyTorch DLL files (torch\_C*.pyd).
+# If that happens, use ONNX Runtime instead.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+sentence-transformers>=3.0
+
+# --- Vector store ---
+# FAISS CPU index. If FAISS cannot be imported, the NumPy store is used.
+faiss-cpu>=1.8.0

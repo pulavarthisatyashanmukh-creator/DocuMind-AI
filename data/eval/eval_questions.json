@@ -1,0 +1,340 @@
+{
+  "version": "1.0",
+  "description": "Labeled retrieval evaluation questions grounded in the DocuMind AI sample documents (data/sample_docs). Every evidence passage is an exact passage from the named source file and page.",
+  "documents": [
+    "python_basics.txt",
+    "artificial_intelligence.txt",
+    "machine_learning.txt",
+    "retrieval_augmented_generation.pdf"
+  ],
+  "question_types": ["factual", "conceptual", "paraphrased", "explanatory"],
+  "questions": [
+    {
+      "id": "py-01",
+      "category": "python",
+      "question_type": "factual",
+      "question": "Who created Python and when was it first released?",
+      "answer": "Guido van Rossum created Python. It was first released in 1991.",
+      "source": "python_basics.txt",
+      "page_number": null,
+      "evidence": "It was created by Guido van Rossum and first released in 1991."
+    },
+    {
+      "id": "py-02",
+      "category": "python",
+      "question_type": "factual",
+      "question": "Which file extension is used for Python code?",
+      "answer": "Python code is stored in files with the .py extension.",
+      "source": "python_basics.txt",
+      "page_number": null,
+      "evidence": "Python code is stored in files with the .py extension."
+    },
+    {
+      "id": "py-03",
+      "category": "python",
+      "question_type": "conceptual",
+      "question": "What is the difference between a list and a tuple in Python?",
+      "answer": "A list holds an ordered group of items that can be changed. A tuple is like a list but cannot be changed after creation.",
+      "source": "python_basics.txt",
+      "page_number": null,
+      "evidence": "Lists hold an ordered group of items that can be changed. Tuples are like lists but cannot be changed after creation."
+    },
+    {
+      "id": "py-04",
+      "category": "python",
+      "question_type": "factual",
+      "question": "What does the REPL let you do?",
+      "answer": "The REPL lets you test small pieces of code one line at a time.",
+      "source": "python_basics.txt",
+      "page_number": null,
+      "evidence": "The interactive shell, also called the REPL, lets you test small pieces of code one line at a time."
+    },
+    {
+      "id": "py-05",
+      "category": "python",
+      "question_type": "explanatory",
+      "question": "How do you define a function in Python?",
+      "answer": "Functions are defined with the def keyword. A function groups code that can be called many times with different inputs.",
+      "source": "python_basics.txt",
+      "page_number": null,
+      "evidence": "Functions are defined with the def keyword. A function groups code that can be called many times with different inputs."
+    },
+    {
+      "id": "py-06",
+      "category": "python",
+      "question_type": "paraphrased",
+      "question": "How can I keep the packages of one project separate from other projects?",
+      "answer": "Use a virtual environment. It is created with \"python -m venv .venv\" and activated before installing packages.",
+      "source": "python_basics.txt",
+      "page_number": null,
+      "evidence": "A virtual environment keeps a project's packages separate from other projects. It is created with the command \"python -m venv .venv\" and activated before installing packages."
+    },
+    {
+      "id": "py-07",
+      "category": "python",
+      "question_type": "conceptual",
+      "question": "Which statements let a Python program handle an error without crashing?",
+      "answer": "The try and except statements handle an error without crashing.",
+      "source": "python_basics.txt",
+      "page_number": null,
+      "evidence": "Errors in Python are called exceptions. The try and except statements let a program handle an error without crashing."
+    },
+    {
+      "id": "py-08",
+      "category": "python",
+      "question_type": "paraphrased",
+      "question": "How does Python show which lines of code form a block?",
+      "answer": "Python uses indentation to define blocks of code.",
+      "source": "python_basics.txt",
+      "page_number": null,
+      "evidence": "Python uses indentation to define blocks of code."
+    },
+    {
+      "id": "ai-01",
+      "category": "artificial_intelligence",
+      "question_type": "factual",
+      "question": "When and where was the term artificial intelligence introduced?",
+      "answer": "At the Dartmouth Workshop in 1956.",
+      "source": "artificial_intelligence.txt",
+      "page_number": null,
+      "evidence": "The term was introduced at the Dartmouth Workshop in 1956."
+    },
+    {
+      "id": "ai-02",
+      "category": "artificial_intelligence",
+      "question_type": "conceptual",
+      "question": "What is narrow AI?",
+      "answer": "Narrow AI is designed for one specific task, such as translating text or recommending a film. All AI systems in use today are narrow AI.",
+      "source": "artificial_intelligence.txt",
+      "page_number": null,
+      "evidence": "Narrow AI is designed for one specific task, such as translating text or recommending a film. All AI systems in use today are narrow AI."
+    },
+    {
+      "id": "ai-03",
+      "category": "artificial_intelligence",
+      "question_type": "explanatory",
+      "question": "Why did progress in AI slow down in the 1980s?",
+      "answer": "Expert systems stored human knowledge as rules, but progress slowed when these systems became hard to maintain. This period is called the AI winter.",
+      "source": "artificial_intelligence.txt",
+      "page_number": null,
+      "evidence": "In the 1980s, expert systems stored human knowledge as rules. Progress slowed when these systems became hard to maintain, a period called the AI winter."
+    },
+    {
+      "id": "ai-04",
+      "category": "artificial_intelligence",
+      "question_type": "paraphrased",
+      "question": "How do large language models learn grammar, facts and reasoning patterns?",
+      "answer": "They are neural networks trained on huge amounts of text. They predict the next word and learn grammar, facts and reasoning patterns through this task.",
+      "source": "artificial_intelligence.txt",
+      "page_number": null,
+      "evidence": "Large language models are neural networks trained on huge amounts of text. They predict the next word and, through this simple task, learn grammar, facts and reasoning patterns."
+    },
+    {
+      "id": "ai-05",
+      "category": "artificial_intelligence",
+      "question_type": "paraphrased",
+      "question": "What improvements made modern AI possible?",
+      "answer": "More data, faster computers and better machine learning methods.",
+      "source": "artificial_intelligence.txt",
+      "page_number": null,
+      "evidence": "Modern AI grew from three advances: more data, faster computers and better machine learning methods."
+    },
+    {
+      "id": "ai-06",
+      "category": "artificial_intelligence",
+      "question_type": "conceptual",
+      "question": "Why should users check the output of a large language model?",
+      "answer": "Large language models can still produce wrong or invented statements, so their output should be checked.",
+      "source": "artificial_intelligence.txt",
+      "page_number": null,
+      "evidence": "They can still produce wrong or invented statements, so their output should be checked."
+    },
+    {
+      "id": "ai-07",
+      "category": "artificial_intelligence",
+      "question_type": "explanatory",
+      "question": "How can an AI system become biased?",
+      "answer": "An AI system can be biased when its training data is biased.",
+      "source": "artificial_intelligence.txt",
+      "page_number": null,
+      "evidence": "AI systems can be biased when their training data is biased. They can also be hard to explain."
+    },
+    {
+      "id": "ml-01",
+      "category": "machine_learning",
+      "question_type": "conceptual",
+      "question": "What is supervised learning?",
+      "answer": "Supervised learning uses labeled examples, where each input has a correct output. A model learns to map inputs to outputs.",
+      "source": "machine_learning.txt",
+      "page_number": null,
+      "evidence": "Supervised learning uses labeled examples, where each input has a correct output. A model learns to map inputs to outputs."
+    },
+    {
+      "id": "ml-02",
+      "category": "machine_learning",
+      "question_type": "factual",
+      "question": "What is overfitting?",
+      "answer": "Overfitting happens when a model learns the training data too well, including its noise, and performs poorly on new data.",
+      "source": "machine_learning.txt",
+      "page_number": null,
+      "evidence": "Overfitting happens when a model learns the training data too well, including its noise, and performs poorly on new data."
+    },
+    {
+      "id": "ml-03",
+      "category": "machine_learning",
+      "question_type": "factual",
+      "question": "What is the F1 score?",
+      "answer": "The F1 score is the harmonic mean of precision and recall.",
+      "source": "machine_learning.txt",
+      "page_number": null,
+      "evidence": "The F1 score is the harmonic mean of precision and recall."
+    },
+    {
+      "id": "ml-04",
+      "category": "machine_learning",
+      "question_type": "conceptual",
+      "question": "What is reinforcement learning?",
+      "answer": "Reinforcement learning trains an agent to take actions in an environment. The agent receives rewards and penalties and learns a policy that maximises total reward over time.",
+      "source": "machine_learning.txt",
+      "page_number": null,
+      "evidence": "Reinforcement learning trains an agent to take actions in an environment. The agent receives rewards and penalties and learns a policy that maximises total reward over time."
+    },
+    {
+      "id": "ml-05",
+      "category": "machine_learning",
+      "question_type": "paraphrased",
+      "question": "Which methods help stop a model from fitting its training data too closely?",
+      "answer": "Regularisation, more data and cross-validation help reduce overfitting.",
+      "source": "machine_learning.txt",
+      "page_number": null,
+      "evidence": "Regularisation, more data and cross-validation help reduce overfitting."
+    },
+    {
+      "id": "ml-06",
+      "category": "machine_learning",
+      "question_type": "explanatory",
+      "question": "What is feature engineering?",
+      "answer": "Feature engineering creates new features from raw data, for example turning a date into day of week and month.",
+      "source": "machine_learning.txt",
+      "page_number": null,
+      "evidence": "Feature engineering creates new features from raw data, for example turning a date into day of week and month."
+    },
+    {
+      "id": "ml-07",
+      "category": "machine_learning",
+      "question_type": "explanatory",
+      "question": "What are the steps of a typical machine learning project?",
+      "answer": "Define the problem and success measure, collect and clean data, split into training, validation and test sets, choose and train a model, evaluate on unseen data, then deploy and monitor it.",
+      "source": "machine_learning.txt",
+      "page_number": null,
+      "evidence": "A typical project has several steps. First, define the problem and the success measure. Second, collect and clean the data. Third, split the data into a training set, a validation set and a test set. Fourth, choose a model and train it. Fifth, evaluate the model on data it has not seen. Finally, deploy the model and monitor it over time."
+    },
+    {
+      "id": "rag-01",
+      "category": "retrieval_augmented_generation",
+      "question_type": "conceptual",
+      "question": "What is retrieval-augmented generation?",
+      "answer": "RAG is a method that helps a language model answer questions from a specific collection of documents.",
+      "source": "retrieval_augmented_generation.pdf",
+      "page_number": 1,
+      "evidence": "Retrieval-Augmented Generation, or RAG, is a method that helps a language model answer questions from a specific collection of documents."
+    },
+    {
+      "id": "rag-02",
+      "category": "retrieval_augmented_generation",
+      "question_type": "factual",
+      "question": "What are the two main stages of a RAG pipeline?",
+      "answer": "Indexing and querying.",
+      "source": "retrieval_augmented_generation.pdf",
+      "page_number": 1,
+      "evidence": "A RAG pipeline has two main stages: indexing and querying."
+    },
+    {
+      "id": "rag-03",
+      "category": "retrieval_augmented_generation",
+      "question_type": "factual",
+      "question": "How does overlap help in chunking?",
+      "answer": "Overlap repeats a small part of one chunk at the start of the next chunk so that a sentence cut at a boundary can still be found.",
+      "source": "retrieval_augmented_generation.pdf",
+      "page_number": 2,
+      "evidence": "Overlap repeats a small part of one chunk at the start of the next chunk so that a sentence cut at a boundary can still be found."
+    },
+    {
+      "id": "rag-04",
+      "category": "retrieval_augmented_generation",
+      "question_type": "factual",
+      "question": "Which embedding model does the document describe, and how many numbers does it produce for each chunk?",
+      "answer": "The model all-MiniLM-L6-v2 produces 384 numbers for each chunk.",
+      "source": "retrieval_augmented_generation.pdf",
+      "page_number": 2,
+      "evidence": "The model all-MiniLM-L6-v2 is a small sentence embedding model. It runs well on a CPU and produces 384 numbers for each chunk."
+    },
+    {
+      "id": "rag-05",
+      "category": "retrieval_augmented_generation",
+      "question_type": "explanatory",
+      "question": "How does semantic chunking decide where a new chunk starts?",
+      "answer": "It measures the similarity between sentence embeddings and starts a new chunk where the topic changes.",
+      "source": "retrieval_augmented_generation.pdf",
+      "page_number": 3,
+      "evidence": "Semantic chunking measures the similarity between sentence embeddings and starts a new chunk where the topic changes."
+    },
+    {
+      "id": "rag-06",
+      "category": "retrieval_augmented_generation",
+      "question_type": "paraphrased",
+      "question": "How can a team choose the best way to split text for their own document collection?",
+      "answer": "Measure the strategies on labeled questions, because no single strategy is best for every document.",
+      "source": "retrieval_augmented_generation.pdf",
+      "page_number": 3,
+      "evidence": "Because no single strategy is best for every document, a RAG system should measure its strategies."
+    },
+    {
+      "id": "rag-07",
+      "category": "retrieval_augmented_generation",
+      "question_type": "factual",
+      "question": "What is an embedding?",
+      "answer": "An embedding is a list of numbers that represents the meaning of the text.",
+      "source": "retrieval_augmented_generation.pdf",
+      "page_number": 2,
+      "evidence": "Each chunk is converted into an embedding. An embedding is a list of numbers that represents the meaning of the text."
+    },
+    {
+      "id": "rag-08",
+      "category": "retrieval_augmented_generation",
+      "question_type": "paraphrased",
+      "question": "What does a RAG system do before it writes an answer from the context?",
+      "answer": "It first finds relevant text in a document store, then gives that text to the model as context.",
+      "source": "retrieval_augmented_generation.pdf",
+      "page_number": 1,
+      "evidence": "A RAG system first finds relevant text in a document store, then gives that text to the model as context."
+    }
+  ],
+  "unanswerable": [
+    {
+      "id": "unans-01",
+      "question": "What is the capital city of Australia?",
+      "reason": "No sample document mentions Australia or capital cities."
+    },
+    {
+      "id": "unans-02",
+      "question": "How do I bake sourdough bread at home?",
+      "reason": "No sample document covers cooking or baking."
+    },
+    {
+      "id": "unans-03",
+      "question": "Who won the 2018 FIFA World Cup?",
+      "reason": "No sample document mentions football or sports."
+    },
+    {
+      "id": "unans-04",
+      "question": "What is the syntax of the Rust programming language?",
+      "reason": "Rust is not described. The documents only describe Python."
+    },
+    {
+      "id": "unans-05",
+      "question": "How much does a graphics card cost in 2026?",
+      "reason": "No sample document gives hardware prices."
+    }
+  ]
+}

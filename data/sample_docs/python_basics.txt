@@ -1,0 +1,31 @@
+Python Basics
+
+Python is a high-level programming language known for clear and readable syntax. It was created by Guido van Rossum and first released in 1991. Python supports several programming styles, including procedural, object-oriented and functional programming. It is widely used in web development, data analysis, automation and artificial intelligence.
+
+Installing and Running Python
+
+Python code is stored in files with the .py extension. A program runs from the command line with the command "python file.py". The interactive shell, also called the REPL, lets you test small pieces of code one line at a time. Python 3 is the current major version, and Python 3.12 is used for this project.
+
+Variables and Data Types
+
+A variable is a name that refers to a value. Python has several built-in data types. Integers hold whole numbers such as 42. Floats hold decimal numbers such as 3.14. Strings hold text and are written inside single or double quotes. Booleans hold True or False. Lists hold an ordered group of items that can be changed. Tuples are like lists but cannot be changed after creation. Dictionaries store key-value pairs.
+
+Control Flow
+
+Python uses indentation to define blocks of code. The if statement runs code only when a condition is true. The for loop repeats code for each item in a sequence. The while loop repeats code while a condition remains true. Functions are defined with the def keyword. A function groups code that can be called many times with different inputs.
+
+Modules and Packages
+
+A module is a Python file that contains code. A package is a folder of modules. Code imports a module with the import statement. The Python standard library includes many useful modules, such as math for calculations, pathlib for file paths and json for reading JSON data.
+
+Virtual Environments and pip
+
+A virtual environment keeps a project's packages separate from other projects. It is created with the command "python -m venv .venv" and activated before installing packages. pip is the package installer for Python. A requirements.txt file lists the packages a project needs, and "python -m pip install -r requirements.txt" installs them.
+
+Error Handling
+
+Errors in Python are called exceptions. The try and except statements let a program handle an error without crashing. Good error messages help users understand what went wrong and how to fix it.
+
+Best Practices
+
+Write short functions with clear names. Add comments that explain why the code does something. Follow PEP 8, the official Python style guide. Test code with small examples and automated tests.

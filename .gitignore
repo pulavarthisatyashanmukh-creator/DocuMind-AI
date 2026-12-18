@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Test and tool caches
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Local model and embedding caches
+.cache/
+models/
+*.faiss
+*.index
+
+# Local tooling
+.freebuff/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# User uploads and temporary files (session data stays in memory)
+uploads/
+data/uploads/
+*.tmp
+
+# Environment files and secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Evaluation output (generated at runtime)
+outputs/
+*.log
+*.bak

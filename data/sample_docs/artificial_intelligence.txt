@@ -1,0 +1,27 @@
+Artificial Intelligence
+
+Artificial intelligence, or AI, is the field of computer science that builds systems able to perform tasks that normally need human intelligence. These tasks include understanding language, recognising images, making decisions and solving problems. The term was introduced at the Dartmouth Workshop in 1956.
+
+History of AI
+
+Early AI research focused on logic and search. Programs played chess and proved mathematical theorems. In the 1980s, expert systems stored human knowledge as rules. Progress slowed when these systems became hard to maintain, a period called the AI winter. Modern AI grew from three advances: more data, faster computers and better machine learning methods. Deep learning, based on artificial neural networks, brought large improvements in vision and language tasks after 2012.
+
+Types of AI
+
+Narrow AI is designed for one specific task, such as translating text or recommending a film. All AI systems in use today are narrow AI. General AI would match human ability across many tasks. It does not exist yet. Researchers also discuss superintelligence, a system that would be far smarter than humans, but this remains a theoretical idea.
+
+Search and Reasoning
+
+Classical AI often models a problem as states and actions. A search algorithm explores possible states to find a path to a goal. Rule-based systems use logical statements to draw conclusions. Planning systems choose a sequence of actions to reach a goal. These methods are still useful when the rules of a problem are clear.
+
+Machine Learning and AI
+
+Machine learning is a subset of AI. Instead of writing rules by hand, a machine learning system learns patterns from examples. AI is the broader goal, while machine learning is one main way to reach it. Other approaches include search, planning and knowledge representation.
+
+Natural Language Processing
+
+Natural language processing, or NLP, helps computers work with human language. Tasks include translation, summarising text, answering questions and classifying documents. Large language models are neural networks trained on huge amounts of text. They predict the next word and, through this simple task, learn grammar, facts and reasoning patterns. They can still produce wrong or invented statements, so their output should be checked.
+
+AI Ethics and Risks
+
+AI systems can be biased when their training data is biased. They can also be hard to explain. Privacy, safety, fairness and accountability are important topics. Good AI practice includes clear documentation, testing for bias and keeping humans in control of high-impact decisions.
