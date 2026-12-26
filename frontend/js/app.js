@@ -9,6 +9,7 @@ const VIEW_META = {
   chunks: { title: "Chunk Explorer", subtitle: "Inspect chunks, offsets, sources and statistics" },
   evaluation: { title: "Evaluation Dashboard", subtitle: "Measured retrieval quality and diagnostics" },
   recommendation: { title: "Intelligent Recommendation", subtitle: "Transparent, measured strategy recommendation" },
+  compare: { title: "Retrieval Comparison", subtitle: "Compare semantic, BM25, hybrid and MMR retrieval on one query" },
   chat: { title: "Document Chat", subtitle: "Grounded answers with source citations" },
 };
 
@@ -46,6 +47,37 @@ const SUGGESTED_QUESTIONS = [
   "What is Python used for?",
   "How does semantic chunking split text?",
 ];
+const RETRIEVAL_METHODS = ["semantic", "bm25", "hybrid", "mmr"];
+const METHOD_LABELS = {
+  semantic: "Semantic",
+  bm25: "BM25",
+  hybrid: "Hybrid (RRF)",
+  mmr: "MMR",
+};
+const METHOD_COLORS = {
+  semantic: "#6366f1",
+  bm25: "#22d3ee",
+  hybrid: "#3b82f6",
+  mmr: "#8b5cf6",
+};
+const SCORE_NAME = {
+  semantic: "cosine similarity",
+  bm25: "BM25 score",
+  hybrid: "RRF score",
+  mmr: "MMR score",
+};
+const METHOD_DESCRIPTIONS = {
+  semantic: "Dense semantic search: ONNX query embedding and cosine similarity in the existing FAISS (or NumPy) index.",
+  bm25: "Keyword search with BM25 (k1=1.5, b=0.75). Missing query terms add zero to the score.",
+  hybrid: "Reciprocal Rank Fusion of the semantic and BM25 rankings. Equal weights, rank constant k=60.",
+  mmr: "Maximal Marginal Relevance re-ranks semantic candidates with existing chunk vectors. Lambda balances relevance and diversity.",
+};
+const SCORE_HINTS = {
+  semantic: "Cosine similarity scale: -1 to 1, higher is better. The min-similarity gate applies to this method only.",
+  bm25: "BM25 scale: unbounded, higher is better. Not a cosine similarity. The min-similarity gate is not applied.",
+  hybrid: "RRF scale: sum of 1/(60 + rank) from equal-weight lists, higher is better. Not a cosine similarity. The min-similarity gate is not applied.",
+  mmr: "MMR scale: objective value for the chosen lambda, higher is better. Not a cosine similarity. The min-similarity gate is not applied.",
+};
 
 const state = {
   section: "overview",
@@ -55,6 +87,7 @@ const state = {
   chunks: { strategy: null, document: "all", page: 1, pageSize: 10, search: "", data: null, seq: 0 },
   evaluation: { data: null, busy: false, timer: null },
   recommendation: { mode: "balanced", data: null },
+  compare: { busy: false },
   chat: { history: [], busy: false, shellFor: null },
 };
 
@@ -1213,8 +1246,297 @@ function renderRecommendation(data) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Retrieval Comparison                                               */
+/* ------------------------------------------------------------------ */
+
+let compareSuggestionsRendered = false;
+
+async function loadCompare() {
+  const emptyWrap = byId("compareEmpty");
+  try {
+    const overview = await api("/api/overview");
+    state.overview = overview;
+    updateChips(overview);
+    if (!overview.indexed) {
+      byId("compareContent").classList.add("hidden");
+      clear(emptyWrap);
+      emptyWrap.classList.remove("hidden");
+      emptyWrap.appendChild(emptyState(
+        "No indexes yet",
+        "Process documents in Document Ingestion before comparing retrieval methods.",
+        "Open Document Ingestion",
+        "ingestion"
+      ));
+      return;
+    }
+    emptyWrap.classList.add("hidden");
+    byId("compareContent").classList.remove("hidden");
+    populateCompareStrategies(overview);
+    renderCompareSuggestions();
+  } catch (err) {
+    byId("compareContent").classList.add("hidden");
+    clear(emptyWrap);
+    emptyWrap.classList.remove("hidden");
+    emptyWrap.appendChild(emptyState("Could not load retrieval comparison", err.message, null));
+  }
+}
+
+function populateCompareStrategies(overview) {
+  const select = byId("compareStrategy");
+  const previous = select.value;
+  clear(select);
+  const values = [];
+  for (const strategy of (overview.pipeline || {}).strategies || []) {
+    select.appendChild(el("option", {
+      value: strategy,
+      text: `${STRATEGY_LABELS[strategy] || strategy} (${strategy})`,
+    }));
+    values.push(strategy);
+  }
+  if (previous && values.includes(previous)) {
+    select.value = previous;
+  } else if (overview.recommended_strategy && values.includes(overview.recommended_strategy)) {
+    select.value = overview.recommended_strategy;
+  }
+}
+
+function renderCompareSuggestions() {
+  if (compareSuggestionsRendered) return;
+  const wrap = byId("compareSuggestions");
+  clear(wrap);
+  for (const question of SUGGESTED_QUESTIONS) {
+    wrap.appendChild(el("button", {
+      type: "button",
+      class: "suggestion-chip",
+      text: question,
+      onclick: () => {
+        byId("compareQuery").value = question;
+        byId("compareQuery").focus();
+      },
+    }));
+  }
+  compareSuggestionsRendered = true;
+}
+
+function retrievalTimeChart(outcomes) {
+  const rows = outcomes
+    .filter((item) => item.ok)
+    .map((item) => ({
+      method: item.method,
+      seconds: typeof item.data.retrieval_seconds === "number" ? item.data.retrieval_seconds : null,
+    }));
+  const max = Math.max(0, ...rows.map((row) => row.seconds || 0));
+  const chart = el("div", { class: "chart-panel" });
+  chart.appendChild(el("div", {
+    class: "chart-title",
+    text: "Retrieval execution time by method (query embedding + search)",
+  }));
+  for (const row of rows) {
+    const ms = row.seconds === null ? null : row.seconds * 1000;
+    const width = max > 0 && row.seconds !== null ? (row.seconds / max) * 100 : 0;
+    chart.appendChild(el("div", { class: "chart-row" }, [
+      el("span", {
+        class: "chart-label",
+        text: `${METHOD_LABELS[row.method] || row.method} (${row.method})`,
+      }),
+      el("div", { class: "chart-bar-line" }, [
+        el("div", { class: "chart-track" }, el("div", {
+          class: "chart-fill",
+          style: { width: `${width}%`, background: METHOD_COLORS[row.method] || "#6366f1" },
+        })),
+        el("span", { class: "chart-value", text: ms === null ? "n/a" : `${fmtNum(ms, 2)} ms` }),
+      ]),
+    ]));
+  }
+  chart.appendChild(el("p", {
+    class: "hint",
+    text: "Times are single measured runs on this machine. Semantic, hybrid and MMR include the query embedding time. BM25 needs no query embedding. Small differences can be timing noise.",
+  }));
+  return chart;
+}
+
+function comparePassage(result, method) {
+  const head = el("div", { class: "compare-passage-head" }, [
+    el("span", { class: "compare-rank", text: `#${result.rank}` }),
+    el("span", {
+      class: "compare-score",
+      text: `${SCORE_NAME[method] || "score"} ${fmtNum(result.score, 4)}`,
+    }),
+    el("span", { class: "chunk-tag", text: result.source || "unknown source" }),
+    result.page_number !== null && result.page_number !== undefined
+      ? el("span", { class: "chunk-tag", text: `page ${result.page_number}` })
+      : null,
+    el("span", { class: "mono", text: result.chunk_id || "" }),
+  ]);
+  return el("div", { class: "compare-passage" }, [
+    head,
+    el("div", { class: "passage-text", text: result.text || "" }),
+    el("div", { class: "bubble-meta", text: result.score_label || SCORE_HINTS[method] || "" }),
+  ]);
+}
+
+function compareCard(outcome, context) {
+  const method = outcome.method;
+  const card = el("div", { class: "compare-card" });
+  card.appendChild(el("div", { class: "compare-card-head" }, [
+    el("span", { class: "compare-card-title", text: `${METHOD_LABELS[method]} (${method})` }),
+    el("span", { class: "method-badge", text: SCORE_NAME[method] || "score" }),
+  ]));
+  card.appendChild(el("p", { class: "hint", text: METHOD_DESCRIPTIONS[method] }));
+  if (!outcome.ok) {
+    card.appendChild(el("div", {
+      class: "alert alert-error",
+      style: { margin: 0 },
+      text: outcome.error || "Request failed.",
+    }));
+    return card;
+  }
+  const data = outcome.data || {};
+  const seconds = typeof data.retrieval_seconds === "number" ? data.retrieval_seconds : null;
+  card.appendChild(el("div", { class: "compare-meta" }, [
+    el("span", {
+      class: "badge badge-blue",
+      text: `Retrieval time: ${seconds === null ? "n/a" : `${fmtNum(seconds * 1000, 3)} ms`}`,
+    }),
+    el("span", { class: "badge", text: `Query embedding: ${fmtNum((data.query_embedding_seconds || 0) * 1000, 3)} ms` }),
+    el("span", { class: "badge", text: `Search: ${fmtNum((data.search_seconds || 0) * 1000, 3)} ms` }),
+    el("span", {
+      class: "badge",
+      text: `Results: ${data.count ?? ((data.results || []).length)} of top-k ${data.top_k ?? context.top_k}`,
+    }),
+    method === "mmr" ? el("span", { class: "badge", text: `lambda: ${fmtNum(data.mmr_lambda, 2)}` }) : null,
+  ]));
+  card.appendChild(el("div", {
+    class: "hint",
+    text: `${data.score_label || SCORE_HINTS[method] || ""} ${SCORE_HINTS[method] || ""}`,
+  }));
+  const results = Array.isArray(data.results) ? data.results : [];
+  if (!results.length) {
+    card.appendChild(el("div", {
+      class: "compare-empty",
+      text: method === "bm25"
+        ? "No chunks contain the query terms. BM25 returns only chunks with a positive keyword score."
+        : "No chunks were retrieved for this query.",
+    }));
+    return card;
+  }
+  const list = el("div", { class: "compare-passages" });
+  for (const result of results) list.appendChild(comparePassage(result, method));
+  card.appendChild(list);
+  return card;
+}
+
+function renderCompareResults(outcomes, context) {
+  const wrap = byId("compareOutput");
+  clear(wrap);
+  const panel = el("div", { class: "panel", style: { marginTop: "18px" } });
+  panel.appendChild(el("div", { class: "eval-meta" }, [
+    el("span", { class: "badge badge-blue", text: `Query: ${context.query}` }),
+    el("span", {
+      class: "badge",
+      text: `Strategy: ${STRATEGY_LABELS[context.strategy] || context.strategy} (${context.strategy})`,
+    }),
+    el("span", { class: "badge", text: `Top-k: ${context.top_k}` }),
+    el("span", { class: "badge", text: `MMR lambda: ${fmtNum(context.lambda, 2)}` }),
+  ]));
+  panel.appendChild(el("p", {
+    class: "hint",
+    text: "Each method uses its own score scale. The query and chunk index are the same for all methods, so rankings and execution times can be compared. Raw scores cannot be compared across methods.",
+  }));
+  wrap.appendChild(panel);
+  if (outcomes.some((item) => item.ok)) {
+    wrap.appendChild(retrievalTimeChart(outcomes));
+  }
+  const grid = el("div", { class: "compare-grid" });
+  for (const outcome of outcomes) grid.appendChild(compareCard(outcome, context));
+  wrap.appendChild(grid);
+}
+
+async function runComparison() {
+  if (state.compare.busy) return;
+  const query = byId("compareQuery").value.trim();
+  if (!query) {
+    setAlert(byId("compareAlert"), "Type a query first.", "error");
+    return;
+  }
+  const strategy = byId("compareStrategy").value;
+  if (!strategy) {
+    setAlert(byId("compareAlert"), "Choose a chunking strategy.", "error");
+    return;
+  }
+  const top_k = parseInt(byId("compareTopK").value, 10);
+  if (!Number.isInteger(top_k) || top_k < 1 || top_k > 10) {
+    setAlert(byId("compareAlert"), "Top-k must be between 1 and 10.", "error");
+    return;
+  }
+  const lambda = parseFloat(byId("compareLambda").value);
+  if (!Number.isFinite(lambda) || lambda < 0 || lambda > 1) {
+    setAlert(byId("compareAlert"), "MMR lambda must be a number between 0 and 1.", "error");
+    return;
+  }
+  state.compare.busy = true;
+  const button = byId("compareBtn");
+  const progress = byId("compareProgress");
+  button.disabled = true;
+  progress.classList.remove("hidden");
+  setAlert(byId("compareAlert"), "", "info");
+  clear(byId("compareOutput"));
+  try {
+    const outcomes = await Promise.all(RETRIEVAL_METHODS.map((method) =>
+      api("/api/retrieval/search", {
+        method: "POST",
+        body: {
+          query,
+          strategy,
+          top_k,
+          retrieval_method: method,
+          mmr_lambda: lambda,
+        },
+      })
+        .then((data) => ({ ok: true, method, data }))
+        .catch((err) => ({ ok: false, method, error: err.message }))
+    ));
+    const failed = outcomes.filter((item) => !item.ok);
+    if (failed.length === outcomes.length) {
+      setAlert(byId("compareAlert"), `Could not run the comparison: ${failed[0].error}`, "error");
+      return;
+    }
+    if (failed.length) {
+      setAlert(
+        byId("compareAlert"),
+        `Some methods failed: ${failed.map((item) => `${METHOD_LABELS[item.method]}: ${item.error}`).join(" · ")}`,
+        "warning"
+      );
+    } else {
+      toast("Compared all four retrieval methods.", "success");
+    }
+    renderCompareResults(outcomes, { query, strategy, top_k, lambda });
+  } catch (err) {
+    setAlert(byId("compareAlert"), err.message, "error");
+  } finally {
+    state.compare.busy = false;
+    button.disabled = false;
+    progress.classList.add("hidden");
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Document Chat                                                      */
 /* ------------------------------------------------------------------ */
+
+function syncChatMethod() {
+  const method = byId("chatMethod").value;
+  const isSemantic = method === "semantic";
+  byId("chatLambdaWrap").classList.toggle("hidden", method !== "mmr");
+  const minSim = byId("chatMinSim");
+  minSim.disabled = !isSemantic;
+  const minSimWrap = byId("chatMinSimWrap");
+  minSimWrap.classList.toggle("control-disabled", !isSemantic);
+  minSimWrap.title = isSemantic
+    ? "Heuristic cosine similarity threshold for sufficient evidence. Not a calibrated probability."
+    : "Cosine similarity threshold applies to semantic retrieval only. It is not applied to BM25, RRF or MMR scores.";
+  byId("chatMethodNote").textContent = SCORE_HINTS[method] || "";
+}
 
 function renderChatEmpty(message) {
   byId("chatContent").classList.add("hidden");
@@ -1272,6 +1594,7 @@ function renderChatShell(overview) {
   byId("chatEmpty").classList.add("hidden");
   byId("chatContent").classList.remove("hidden");
   populateChatStrategies(overview);
+  syncChatMethod();
   const suggestions = byId("chatSuggestions");
   if (!suggestions.children.length) {
     for (const question of SUGGESTED_QUESTIONS) {
@@ -1303,6 +1626,9 @@ function renderChatEntry(entry) {
   const result = entry.result || {};
   const answer = result.answer || {};
   const mode = answer.mode || "extractive";
+  const method = result.retrieval_method || entry.retrieval_method || "semantic";
+  const methodLabel = result.retrieval_method_label || METHOD_LABELS[method] || method;
+  const scoreName = SCORE_NAME[method] || "score";
   const userBubble = el("div", { class: "bubble bubble-user" }, [
     el("div", { class: "bubble-head" }, [
       el("span", { class: "badge", text: "You" }),
@@ -1320,6 +1646,7 @@ function renderChatEntry(entry) {
   botBubble.appendChild(el("div", { class: "bubble-head" }, [
     el("span", { class: badgeClass, text: MODE_BADGES[mode] || mode }),
     el("span", { class: "badge", text: `Strategy: ${result.strategy || entry.strategy || "n/a"}` }),
+    el("span", { class: "badge badge-blue", text: `Retrieval: ${methodLabel}` }),
     el("span", { class: "bubble-time", text: entry.timestamp || "" }),
   ]));
 
@@ -1343,7 +1670,7 @@ function renderChatEntry(entry) {
       let text = `[${source.index}] ${source.citation}`;
       if (source.page_number !== null && source.page_number !== undefined) text += ` · page ${source.page_number}`;
       text += ` · ${source.chunk_id}`;
-      if (source.similarity !== null && source.similarity !== undefined) text += ` · similarity ${fmtNum(source.similarity, 4)}`;
+      if (source.similarity !== null && source.similarity !== undefined) text += ` · ${scoreName} ${fmtNum(source.similarity, 4)}`;
       list.appendChild(el("li", { text }));
     }
     botBubble.appendChild(list);
@@ -1352,7 +1679,7 @@ function renderChatEntry(entry) {
   const passageCount = Array.isArray(result.passages) ? result.passages.length : 0;
   botBubble.appendChild(el("div", {
     class: "bubble-meta",
-    text: `Response time: ${fmtNum(result.total_seconds, 3)} s · retrieval: ${fmtNum((result.retrieval_seconds || 0) * 1000, 1)} ms · top-k: ${result.top_k ?? "n/a"} · ${passageCount} passage(s) · answer mode requested: ${result.answer_mode_requested || "n/a"} · embedding backend: ${result.embedding_backend || "n/a"} · vector store: ${result.vector_store_backend || "n/a"}`,
+    text: `Response time: ${fmtNum(result.total_seconds, 3)} s · retrieval: ${fmtNum((result.retrieval_seconds || 0) * 1000, 1)} ms · retrieval method: ${methodLabel} · top-k: ${result.top_k ?? "n/a"} · ${passageCount} passage(s) · answer mode requested: ${result.answer_mode_requested || "n/a"} · embedding backend: ${result.embedding_backend || "n/a"} · vector store: ${result.vector_store_backend || "n/a"}`,
   }));
 
   if (Array.isArray(result.passages) && result.passages.length) {
@@ -1360,12 +1687,12 @@ function renderChatEntry(entry) {
     for (const passage of result.passages) {
       const details = el("details");
       const score = typeof passage.score === "number" ? passage.score.toFixed(4) : "n/a";
-      details.appendChild(el("summary", { text: `#${passage.rank} · score ${score} · ${passage.citation} · ${passage.chunk_id}` }));
+      details.appendChild(el("summary", { text: `#${passage.rank} · ${scoreName} ${score} · ${passage.citation} · ${passage.chunk_id}` }));
       const pageText = passage.page_number === null || passage.page_number === undefined ? "no page" : `page ${passage.page_number}`;
       details.appendChild(el("div", {
         class: "bubble-meta",
         style: { marginBottom: "7px" },
-        text: `${passage.source} · ${pageText} · chars ${passage.start_char}:${passage.end_char} · similarity ${score}`,
+        text: `${passage.source} · ${pageText} · chars ${passage.start_char}:${passage.end_char} · ${passage.score_label || scoreName} ${score}`,
       }));
       details.appendChild(el("div", { class: "passage-text", text: passage.text || "" }));
       passages.appendChild(details);
@@ -1414,6 +1741,12 @@ async function sendChat(event) {
     setAlert(byId("chatAlert"), "Min similarity must be a number between 0 and 1.", "error");
     return;
   }
+  const retrieval_method = byId("chatMethod").value;
+  const mmr_lambda = parseFloat(byId("chatLambda").value);
+  if (!Number.isFinite(mmr_lambda) || mmr_lambda < 0 || mmr_lambda > 1) {
+    setAlert(byId("chatAlert"), "MMR lambda must be a number between 0 and 1.", "error");
+    return;
+  }
   state.chat.busy = true;
   const button = byId("chatSendBtn");
   button.disabled = true;
@@ -1422,7 +1755,7 @@ async function sendChat(event) {
   if (!state.chat.history.length) clear(log);
   const pending = el("div", { class: "bubble bubble-bot bubble-pending" }, [
     el("span", { class: "spinner" }),
-    el("span", { text: "Retrieving evidence and building an answer..." }),
+    el("span", { text: `Retrieving evidence with ${METHOD_LABELS[retrieval_method] || retrieval_method} and building an answer...` }),
   ]);
   log.appendChild(pending);
   log.scrollTop = log.scrollHeight;
@@ -1435,6 +1768,8 @@ async function sendChat(event) {
         top_k,
         answer_mode: byId("chatMode").value,
         min_similarity,
+        retrieval_method,
+        mmr_lambda,
       },
     });
     pending.remove();
@@ -1476,9 +1811,12 @@ async function clearSession() {
     state.overview = null;
     state.evaluation = { data: null, busy: false, timer: null };
     state.recommendation = { mode: state.recommendation.mode, data: null };
+    state.compare = { busy: false };
     state.chat = { history: [], busy: false, shellFor: null };
     state.chunks = { ...state.chunks, strategy: null, document: "all", page: 1, search: "", data: null };
     byId("chunkSearch").value = "";
+    clear(byId("compareOutput"));
+    setAlert(byId("compareAlert"), "", "info");
     setAlert(byId("ingestAlert"), "", "info");
     setAlert(byId("uploadError"), "", "info");
     setAlert(byId("evalSampleAlert"), "", "info");
@@ -1502,6 +1840,7 @@ const loaders = {
   chunks: loadChunks,
   evaluation: loadEvaluation,
   recommendation: loadRecommendation,
+  compare: loadCompare,
   chat: loadChat,
 };
 
@@ -1586,6 +1925,15 @@ function wireEvents() {
     loadRecommendation();
   });
 
+  // Retrieval comparison
+  byId("compareBtn").addEventListener("click", runComparison);
+  byId("compareQuery").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      runComparison();
+    }
+  });
+
   // Chat
   byId("chatForm").addEventListener("submit", sendChat);
   byId("chatInput").addEventListener("keydown", (event) => {
@@ -1594,6 +1942,7 @@ function wireEvents() {
       sendChat();
     }
   });
+  byId("chatMethod").addEventListener("change", syncChatMethod);
   byId("chatMode").addEventListener("change", () => updateOllamaNote(state.overview));
   byId("clearChatBtn").addEventListener("click", clearChat);
 }

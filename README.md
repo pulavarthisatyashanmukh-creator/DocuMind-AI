@@ -9,6 +9,7 @@ recommends a chunking strategy from the measured results, and answers questions
 with citations.
 
 Status: **Phase 7 complete: FastAPI backend and HTML/CSS/JS dashboard.**
+**Week 2 adds four retrieval pipelines: semantic, BM25, hybrid (RRF) and MMR.**
 The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
 
 ## Architecture
@@ -40,8 +41,12 @@ The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
         - base.py: shared interface, safe save/load, validation
                     |
                     v
-        [5. Retrieval pipeline + evaluation + recommendation]
-        - pipeline.py: RAGPipeline, one index per strategy
+        [5. Retrieval pipelines + evaluation + recommendation]
+        - pipeline.py: RAGPipeline, one index per strategy, four search methods
+        - retrieval/base.py: method names, score labels, validation
+        - retrieval/bm25.py: BM25 keyword search (k1=1.5, b=0.75)
+        - retrieval/hybrid.py: Reciprocal Rank Fusion (RRF, k=60)
+        - retrieval/mmr.py: Maximal Marginal Relevance (lambda=0.5)
         - evaluation/dataset.py: labeled questions, evidence validation
         - evaluation/matching.py: evidence-level relevance
         - evaluation/metrics.py: Hit@k, MRR, Precision@k, Recall@k
@@ -63,9 +68,9 @@ The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
         - api/routes.py: /api endpoints (same-origin, no CORS needed)
         - api/service.py: per-session state, processing, evaluation, Q&A
         - api/schemas.py: request models
-        - frontend/index.html: six-section dashboard shell
+        - frontend/index.html: seven-section dashboard shell
         - frontend/css/style.css: dark navy/indigo/violet theme
-        - frontend/js/app.js: Fetch API logic, SVG/CSS charts, toasts
+        - frontend/js/app.js: Fetch API logic, method comparison, CSS/SVG charts
         - app.py + ui/: Phase 6 Streamlit backup interface (still works)
 ```
 
@@ -76,7 +81,7 @@ The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
 |-- main.py                     # FastAPI entry point (start here)
 |-- app.py                      # Streamlit backup interface
 |-- frontend/
-|   |-- index.html              # Dashboard shell (six sections)
+|   |-- index.html              # Dashboard shell (seven sections)
 |   |-- css/style.css           # Dark navy/indigo/violet theme
 |   `-- js/app.js               # Fetch API logic, charts, toasts
 |-- requirements.txt            # Core dependencies
@@ -102,6 +107,11 @@ The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
 |   |   `-- report.py           # JSON/CSV export and table formatting
 |   |-- recommendation/
 |   |   `-- recommender.py      # accuracy / speed / balanced modes
+|   |-- retrieval/              # Week 2 retrieval methods
+|   |   |-- base.py             # method names, score labels, validation
+|   |   |-- bm25.py             # BM25 keyword retrieval (Python + NumPy)
+|   |   |-- hybrid.py           # Reciprocal Rank Fusion (RRF)
+|   |   `-- mmr.py              # Maximal Marginal Relevance
 |   |-- generation/
 |   |   |-- extractive.py       # extractive answers, evidence gate
 |   |   |-- ollama_client.py    # optional local Ollama HTTP client
@@ -142,6 +152,131 @@ The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
 | 5 | Evaluation dataset, metrics, recommendation, reports | Done |
 | 6 | Corrections, extractive + optional Ollama answers, Streamlit app, docs | Done |
 | 7 | FastAPI backend, HTML/CSS/JS dashboard, tests, documentation | Done |
+| 8 | Week 2: retrieval pipelines (semantic, BM25, hybrid, MMR) and comparison UI | Done |
+
+## Week 2: Data retrieval pipelines
+
+### Objective
+
+Create data retrieval pipelines with different retrieval methods. The app
+keeps the Week 1 features and adds four working retrieval methods. Users can
+pick one method in Document Chat or compare all four methods on one query in
+the new Retrieval Comparison section.
+
+### The four retrieval methods
+
+| Method | How it works | Score scale | Settings | File |
+|--------|--------------|-------------|----------|------|
+| Semantic | Existing ONNX query embedding and FAISS (or NumPy) cosine search | Cosine similarity, -1 to 1 | Default method | `pipeline.py`, `vectorstore/` |
+| BM25 | Keyword ranking over the indexed chunks with Python and NumPy | BM25 score, unbounded | `k1=1.5`, `b=0.75` | `retrieval/bm25.py` |
+| Hybrid | Reciprocal Rank Fusion of the semantic and BM25 rankings | RRF score, sum of `1/(60 + rank)` | Equal weights, `k=60` | `retrieval/hybrid.py` |
+| MMR | Re-ranks a semantic candidate pool with existing chunk vectors | MMR objective value | `mmr_lambda=0.5` | `retrieval/mmr.py` |
+
+- **Semantic** reuses the existing ONNX embeddings and the existing FAISS
+  `IndexFlatIP` search. It is the default method, so old code and the
+  evaluation keep their behavior.
+- **BM25** builds a small keyword index from the chunks of one chunking
+  strategy. It is built once per strategy and cached in the pipeline. An
+  empty query, missing query terms or an empty index return no results
+  (or zero scores), never an error.
+- **Hybrid** combines rankings, not raw scores. The semantic ranking and the
+  BM25 ranking each add `1/(60 + rank)` to a chunk with equal weight.
+- **MMR** takes a semantic candidate pool, then selects chunks one by one:
+  `lambda * relevance - (1 - lambda) * max similarity to selected chunks`.
+  `lambda=1` is pure relevance, `lambda=0` is pure diversity after the first
+  pick, and `lambda=0.5` balances both.
+
+Score labels are part of every API response and every UI result. Raw scores
+from different methods do not have the same meaning and are not compared as
+if they did. The cosine `min_similarity` threshold applies to semantic
+retrieval only. It is not applied to BM25, RRF or MMR ranking scores.
+
+### Retrieval architecture and workflow
+
+```
+query + chunking strategy
+        |
+        v
+ existing chunk index (chunks + normalized vectors + FAISS/NumPy store)
+        |
+        +--> semantic : embed query -> store.search (cosine) -----------+
+        |                                                               |
+        +--> bm25     : cached BM25Index -> ranked chunks (no embedding)|
+        |                                                               |
+        +--> hybrid   : semantic ranking + BM25 ranking -> RRF (k=60) --+
+        |                                                               |
+        +--> mmr      : semantic candidates -> greedy MMR on vectors ---+
+                                                                        |
+                                                                        v
+                         ranked chunks with rank, score, score label and timings
+```
+
+- One `RAGPipeline` still keeps one index per chunking strategy. Retrieval
+  methods reuse those chunks and vectors. No vector index is rebuilt per
+  query and no duplicate index is created.
+- BM25 needs no query embedding. Semantic, hybrid and MMR reuse the existing
+  query embedder.
+- `documind/generation/qa.py` passes the selected method to the pipeline and
+  labels the response with the method name and score label.
+- `POST /api/retrieval/search` returns ranked chunks without generating an
+  answer. The response contains the method name, method label, score label,
+  chunk text, source, page number, citation, chunk ID, rank, score, query
+  embedding time, search time and total retrieval time.
+- `POST /api/qa` (Document Chat) accepts `retrieval_method` and
+  `mmr_lambda`, so answers use the selected retrieval method. The existing
+  session cookie, per-session lock, busy guard and index invalidation rules
+  are unchanged.
+
+Example API call:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/retrieval/search \
+  -H "Content-Type: application/json" \
+  -d '{"query": "What is retrieval augmented generation?", "strategy": "recursive", "top_k": 5, "retrieval_method": "hybrid"}'
+```
+
+Use `retrieval_method` = `semantic`, `bm25`, `hybrid` or `mmr`, and
+`mmr_lambda` = 0 to 1 for MMR. Invalid method names, invalid lambda values,
+empty queries, unknown strategies and `top_k` outside 1 to 10 return HTTP
+400 with a clear message. A session without processed documents returns
+HTTP 409.
+
+### Compare retrieval methods in the web app
+
+1. Start the app (see "Run the web app" below) and open
+   http://127.0.0.1:8000.
+2. In **Document Ingestion**, process the sample documents or uploaded
+   files. The existing indexes are reused by all four methods.
+3. Open **Retrieval Comparison** in the sidebar.
+4. Enter a query, choose a chunking strategy, choose top-k and optionally
+   change the MMR lambda.
+5. Click **Compare all methods**. The app calls `/api/retrieval/search` for
+   semantic, BM25, hybrid and MMR with the same query and index.
+6. Read the result cards: method name, score scale, retrieval time, query
+   embedding time, search time, rank, source, citation, method-specific
+   score and chunk text. The bar chart compares retrieval execution time.
+7. In **Document Chat**, choose **Retrieval method** (`Semantic`, `BM25`,
+   `Hybrid (RRF)` or `MMR`). The MMR lambda control appears when MMR is
+   selected. The min-similarity field is enabled for semantic retrieval
+   only, because the other methods use different score scales.
+
+### Week 2 test results
+
+- Full suite: `.venv\Scripts\python.exe -m pytest -q` -> **315 passed**
+  (288 core/Streamlit, 11 FastAPI tests, 16 new retrieval tests).
+- New tests in `tests/test_retrieval.py` cover BM25 keyword ranking and hand
+  calculation, empty queries, missing terms and empty index, RRF rank
+  fusion, MMR relevance and diversity, all four methods through the
+  pipeline, API endpoint validation, Document Chat with each method,
+  semantic-only threshold behavior, index reuse and the frontend controls.
+- `.venv\Scripts\python.exe -m pip check` -> `No broken requirements found.`
+- The FastAPI app starts with `.venv\Scripts\python.exe main.py` and serves
+  the updated frontend at http://127.0.0.1:8000.
+- Two existing tests assumed that Sentence Transformers was blocked on this
+  machine. That backend is now available here, so those tests were made
+  independent of that machine state: the semantic chunking regression test
+  forces ONNX with `backend="onnx"`, and the auto-backend test checks the
+  documented order (Sentence Transformers first, ONNX otherwise).
 
 ## Setup (Windows, Python 3.12)
 
@@ -204,8 +339,12 @@ and chunking configuration. Incompatible indexes are rejected.
 .venv\Scripts\python -m pytest -q
 ```
 
-The suite has 299 tests: 288 core/Streamlit tests and 11 FastAPI/API tests
-(`tests/test_api.py`).
+The suite has 315 tests: 288 core/Streamlit tests, 11 FastAPI/API tests
+(`tests/test_api.py`) and 16 retrieval tests (`tests/test_retrieval.py`).
+
+Latest full run: **315 passed** in 66.16 s. The run also prints
+harmless warnings from Hugging Face cache symlinks and a renamed
+Sentence Transformers method.
 
 ## Run the web app (FastAPI, primary interface)
 
@@ -246,11 +385,19 @@ Document Retrieval and Chunking Analytics".
    modes. Shows ranking, scores, weights, normalized metrics, measured
    values, reasons, tolerance details and limitations from the measured
    report only.
-6. **Document Chat**: strategy selector (with the validated recommended
-   strategy when available), top-k, extractive or optional generative
-   mode, min-similarity threshold, suggestion chips, chat bubbles, source
-   citations, retrieved passages with scores, timings, insufficient-evidence
-   messages and clear chat.
+6. **Retrieval Comparison**: enter one query, choose a chunking strategy,
+   top-k and MMR lambda, then click **Compare all methods**. Shows four
+   responsive cards (semantic, BM25, hybrid RRF, MMR) with method-specific
+   scores, score labels, sources, citations, chunk text, query embedding
+   time, search time and total retrieval time, plus a CSS bar chart that
+   compares retrieval execution time.
+7. **Document Chat**: strategy selector (with the validated recommended
+   strategy when available), retrieval method selector (semantic, BM25,
+   hybrid RRF, MMR), MMR lambda control when MMR is selected, top-k,
+   extractive or optional generative mode, min-similarity threshold for
+   semantic retrieval only, suggestion chips, chat bubbles, source
+   citations, retrieved passages with method-specific score labels,
+   timings, insufficient-evidence messages and clear chat.
 
 ### FastAPI endpoints
 
@@ -271,7 +418,8 @@ Document Retrieval and Chunking Analytics".
 | GET | `/api/evaluation/report.json` | Download the JSON report |
 | GET | `/api/evaluation/report.csv` | Download the CSV comparison |
 | GET | `/api/recommendation?mode=` | Recommendation for one mode |
-| GET/POST | `/api/qa` | Chat history or one question |
+| POST | `/api/retrieval/search` | Ranked chunks for one retrieval method (no answer) |
+| GET/POST | `/api/qa` | Chat history or one question (`retrieval_method`, `mmr_lambda`) |
 | POST | `/api/qa/clear` | Clear chat history |
 | POST | `/api/session/clear` | Clear all state for this session |
 
@@ -349,6 +497,12 @@ for strategy in ("fixed", "recursive", "semantic"):
 response = pipeline.search("What is retrieval augmented generation?", "recursive", top_k=3)
 for result in response.results:
     print(result.rank, round(result.score, 4), result.chunk.citation)
+
+# Week 2 retrieval methods (default stays "semantic")
+hybrid = pipeline.search("What is retrieval augmented generation?", "recursive", top_k=3, method="hybrid")
+mmr = pipeline.search("What is retrieval augmented generation?", "recursive", top_k=3, method="mmr", mmr_lambda=0.5)
+print(hybrid.retrieval_method, hybrid.score_label)
+print(mmr.retrieval_method, mmr.score_label, mmr.mmr_lambda)
 ```
 
 ## Phase 5: evaluation and recommendation
@@ -565,7 +719,14 @@ print(result.to_dict())            # question, passages, timings, mode label
   are not proof that a strategy is best for every document set.
 - Recommendation scores depend on the default weights, on min-max
   normalization and on the 5% tolerance for time and storage metrics.
-- Retrieval uses cosine similarity only. There is no keyword (BM25) search.
+- **Retrieval methods**: semantic search (cosine similarity), BM25 keyword
+  search, hybrid RRF and MMR are available. Their scores use different
+  scales. They are not comparable across methods, and the cosine
+  `min_similarity` threshold applies to semantic retrieval only. BM25 sees
+  exact word forms only (no stemming or synonyms), so a query must share
+  words with a chunk to match. The default `lambda=0.5` for MMR and
+  `k=60` for RRF are common starting values, not tuned results for every
+  collection.
 - The average similarity metric is a diagnostic value only.
 - Web interface state lives in server memory, keyed by an `HttpOnly` cookie.
   A new browser session starts with no documents and no evaluation. A server

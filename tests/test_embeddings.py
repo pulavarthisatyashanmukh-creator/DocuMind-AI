@@ -342,7 +342,9 @@ def test_onnx_backend_is_deterministic_and_batches_match():
 
 
 @requires_onnx
-def test_auto_backend_chooses_onnx_on_this_machine():
+def test_auto_backend_chooses_a_neural_backend_on_this_machine():
+    # Documented auto order: Sentence Transformers first when PyTorch works,
+    # then ONNX Runtime. The blocked-ST case is tested separately above.
     embedder = create_sentence_embedder("auto")
-    assert embedder.backend == "onnx"
+    assert embedder.backend in ("sentence_transformers", "onnx")
     assert embedder.is_neural is True

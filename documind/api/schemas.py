@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from documind.chunking.base import DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP
 from documind.generation.extractive import DEFAULT_MIN_SIMILARITY
+from documind.retrieval import DEFAULT_MMR_LAMBDA, DEFAULT_RETRIEVAL_METHOD
 
 
 class ProcessRequest(BaseModel):
@@ -38,11 +39,24 @@ class QARequest(BaseModel):
     top_k: int = 5
     answer_mode: str = "extractive"
     min_similarity: float = DEFAULT_MIN_SIMILARITY
+    retrieval_method: str = DEFAULT_RETRIEVAL_METHOD
+    mmr_lambda: float = DEFAULT_MMR_LAMBDA
+
+
+class RetrievalSearchRequest(BaseModel):
+    """One retrieval query. Returns ranked chunks without an answer."""
+
+    query: str = ""
+    strategy: str = ""
+    top_k: int = 5
+    retrieval_method: str = DEFAULT_RETRIEVAL_METHOD
+    mmr_lambda: float = DEFAULT_MMR_LAMBDA
 
 
 __all__ = [
     "CustomEvaluationRequest",
     "ProcessRequest",
     "QARequest",
+    "RetrievalSearchRequest",
     "SettingsRequest",
 ]

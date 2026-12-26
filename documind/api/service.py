@@ -30,6 +30,12 @@ from documind.generation.extractive import (
 from documind.generation.ollama_client import OllamaClient
 from documind.generation.qa import ANSWER_MODES, ask_question
 from documind.pipeline import RAGPipeline, SUPPORTED_STRATEGIES
+from documind.retrieval import (
+    DEFAULT_MMR_LAMBDA,
+    DEFAULT_RETRIEVAL_METHOD,
+    validate_mmr_lambda,
+    validate_retrieval_method,
+)
 from documind.ui.service import (
     UploadValidationError,
     check_pipeline_freshness,
@@ -282,6 +288,18 @@ def _to_int(value, name: str, minimum: int, maximum: int) -> int:
     return value
 
 
+def _retrieval_settings(request) -> tuple[str, float]:
+    """Read and validate retrieval_method and mmr_lambda from a request."""
+    raw_method = getattr(request, "retrieval_method", DEFAULT_RETRIEVAL_METHOD)
+    raw_lambda = getattr(request, "mmr_lambda", DEFAULT_MMR_LAMBDA)
+    try:
+        method = validate_retrieval_method(raw_method)
+        lambda_value = validate_mmr_lambda(raw_lambda)
+    except (TypeError, ValueError) as exc:
+        raise ApiError(str(exc), 400) from exc
+    return method, lambda_value
+
+
 # ---------------------------------------------------------------------------
 # Health, sample documents, settings, overview
 # ---------------------------------------------------------------------------
@@ -290,7 +308,7 @@ def health_payload() -> dict:
     return {
         "status": "ok",
         "app": "DocuMind AI",
-        "phase": "Phase 7 - FastAPI interface",
+        "phase": "Phase 7 - FastAPI interface + Week 2 retrieval methods",
         "faiss_available": faiss_is_available(),
         "python": platform.python_version(),
     }
@@ -1031,6 +1049,7 @@ def ask(session: SessionState, request) -> dict:
         min_similarity = validate_min_similarity(request.min_similarity)
     except (TypeError, ValueError) as exc:
         raise ApiError(str(exc), 400) from exc
+    retrieval_method, mmr_lambda = _retrieval_settings(request)
 
     pipeline = _require_pipeline(session)
     if strategy not in pipeline.strategies:
@@ -1049,6 +1068,8 @@ def ask(session: SessionState, request) -> dict:
             answer_mode=answer_mode,
             ollama_client=client,
             min_similarity=min_similarity,
+            retrieval_method=retrieval_method,
+            mmr_lambda=mmr_lambda,
         )
     except ValueError as exc:
         raise ApiError(str(exc), 400) from exc
@@ -1059,6 +1080,7 @@ def ask(session: SessionState, request) -> dict:
         "question": result.question,
         "strategy": strategy,
         "strategy_label": result.response.strategy_label,
+        "retrieval_method": retrieval_method,
         "answer_mode": answer_mode,
         "result": result.to_dict(),
         "timestamp": time.strftime("%H:%M:%S"),
@@ -1066,6 +1088,43 @@ def ask(session: SessionState, request) -> dict:
     with session.lock:
         session.data["chat_history"].append(entry)
     return entry
+
+
+def retrieve(session: SessionState, request) -> dict:
+    """Run one retrieval method and return ranked chunks (no answer)."""
+    query = getattr(request, "query", "")
+    if not isinstance(query, str) or not query.strip():
+        raise ApiError("Type a query first.", 400)
+    strategy = str(getattr(request, "strategy", "") or "").lower().strip()
+    if not strategy:
+        raise ApiError("Choose a chunking strategy.", 400)
+    top_k = _to_int(getattr(request, "top_k", 5), "top_k", 1, MAX_TOP_K)
+    retrieval_method, mmr_lambda = _retrieval_settings(request)
+
+    pipeline = _require_pipeline(session)
+    if strategy not in pipeline.strategies:
+        raise ApiError(
+            f"No index for strategy '{strategy}'. Indexed strategies: "
+            + ", ".join(pipeline.strategies),
+            400,
+        )
+    try:
+        response = pipeline.search(
+            query,
+            strategy,
+            top_k=top_k,
+            method=retrieval_method,
+            mmr_lambda=mmr_lambda,
+        )
+    except (ValueError, KeyError, RuntimeError) as exc:
+        raise ApiError(str(exc), 400) from exc
+    payload = response.to_dict()
+    payload["top_k"] = top_k
+    payload["count"] = len(payload["results"])
+    payload["retrieval_seconds"] = round(
+        response.query_embedding_seconds + response.search_seconds, 6
+    )
+    return payload
 
 
 def chat_history(session: SessionState) -> dict:

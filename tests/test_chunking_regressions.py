@@ -301,7 +301,9 @@ def test_semantic_chunking_uses_neural_similarity_when_onnx_available():
         "A dog runs in the park and barks at birds."
     )
     doc = make_doc(text)
-    chunker = SemanticChunker(chunk_size=120, overlap=0)
+    # Force the ONNX backend so the test does not depend on whether PyTorch
+    # / Sentence Transformers is available on the machine.
+    chunker = SemanticChunker(chunk_size=120, overlap=0, backend="onnx")
     chunks = chunker.chunk_document(doc)
     assert chunker.embedder.is_neural is True
     assert chunker.embedder.dimension == 384

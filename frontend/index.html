@@ -67,6 +67,15 @@
           </svg>
           <span class="nav-label">Intelligent Recommendation</span>
         </button>
+        <button class="nav-item" data-goto="compare" title="Retrieval Comparison">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="6"></circle>
+            <path d="M20 20l-4.2-4.2"></path>
+            <path d="M8.5 11h5"></path>
+            <path d="M11 8.5v5"></path>
+          </svg>
+          <span class="nav-label">Retrieval Comparison</span>
+        </button>
         <button class="nav-item" data-goto="chat" title="Document Chat">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.9A8 8 0 1 1 21 12z"></path>
@@ -78,7 +87,7 @@
       <div class="sidebar-footer">
         <div class="footer-text">
           <span class="status-dot"></span>
-          <span>Local API · Phase 7</span>
+          <span>Local API · Week 2 retrieval</span>
         </div>
         <span class="footer-note">No external services. Uploads stay in this session.</span>
       </div>
@@ -113,7 +122,7 @@
             <div class="hero-copy">
               <span class="eyebrow">Intelligent RAG pipeline</span>
               <h2>Intelligent Document Retrieval and Chunking Analytics</h2>
-              <p>Ingest PDF and TXT documents, compare fixed-size, recursive and semantic chunking with labeled evidence, read transparent recommendations, and ask grounded questions with citations.</p>
+              <p>Ingest PDF and TXT documents, compare fixed-size, recursive and semantic chunking with labeled evidence, read transparent recommendations, compare four retrieval methods, and ask grounded questions with citations.</p>
               <div class="hero-actions">
                 <button class="btn btn-primary" data-goto="ingestion">Ingest documents</button>
                 <button class="btn btn-ghost" data-goto="evaluation">Open evaluation dashboard</button>
@@ -310,6 +319,52 @@
           <div id="recommendationBody"></div>
         </section>
 
+        <!-- Retrieval Comparison -->
+        <section class="view" id="view-compare" data-view="compare" aria-label="Retrieval Comparison">
+          <div id="compareEmpty"></div>
+          <div id="compareContent" class="hidden">
+            <div class="panel">
+              <div class="section-head">
+                <h2>Retrieval Comparison</h2>
+                <p class="hint">Run one query through all four retrieval methods on the same chunk index and embeddings. Each method has its own score scale. Compare ranking and time, not raw scores across methods. Cosine similarity thresholds are not applied to BM25, RRF or MMR scores.</p>
+              </div>
+              <div class="compare-controls">
+                <label>Query
+                  <input type="search" id="compareQuery" placeholder="For example: What is retrieval augmented generation?">
+                </label>
+                <label>Chunking strategy
+                  <select id="compareStrategy"></select>
+                </label>
+                <label>Top-k per method
+                  <select id="compareTopK">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5" selected>5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8</option>
+                    <option value="9">9</option>
+                    <option value="10">10</option>
+                  </select>
+                </label>
+                <label title="MMR balance between relevance (1.0) and diversity (0.0). Used by the MMR method only.">MMR lambda
+                  <input type="number" id="compareLambda" min="0" max="1" step="0.05" value="0.5">
+                </label>
+                <button type="button" class="btn btn-primary" id="compareBtn">Compare all methods</button>
+              </div>
+              <div class="progress hidden" id="compareProgress">
+                <div class="spinner" aria-hidden="true"></div>
+                <span id="compareProgressText">Running semantic, BM25, hybrid and MMR retrieval...</span>
+              </div>
+              <div id="compareAlert"></div>
+              <div class="suggestions" id="compareSuggestions"></div>
+            </div>
+            <div id="compareOutput"></div>
+          </div>
+        </section>
+
         <!-- Document Chat -->
         <section class="view" id="view-chat" data-view="chat" aria-label="Document Chat">
           <div id="chatEmpty"></div>
@@ -317,6 +372,17 @@
             <div class="panel chat-controls">
               <label>Strategy
                 <select id="chatStrategy"></select>
+              </label>
+              <label>Retrieval method
+                <select id="chatMethod">
+                  <option value="semantic" selected>Semantic (FAISS cosine)</option>
+                  <option value="bm25">BM25 keyword</option>
+                  <option value="hybrid">Hybrid (RRF)</option>
+                  <option value="mmr">MMR (relevance + diversity)</option>
+                </select>
+              </label>
+              <label class="hidden" id="chatLambdaWrap" title="MMR balance between relevance (1.0) and diversity (0.0).">MMR lambda
+                <input type="number" id="chatLambda" min="0" max="1" step="0.05" value="0.5">
               </label>
               <label>Top-k retrieval
                 <select id="chatTopK">
@@ -338,11 +404,12 @@
                   <option value="generative">Generative RAG (local Ollama, if available)</option>
                 </select>
               </label>
-              <label title="Heuristic similarity threshold for sufficient evidence. Not a calibrated probability.">Min similarity
+              <label id="chatMinSimWrap" title="Heuristic similarity threshold for sufficient evidence. Not a calibrated probability.">Min similarity
                 <input type="number" id="chatMinSim" min="0" max="1" step="0.05" value="0.20">
               </label>
               <button type="button" class="btn btn-ghost btn-sm" id="clearChatBtn">Clear chat</button>
             </div>
+            <div class="hint" id="chatMethodNote"></div>
             <div class="hint" id="ollamaNote"></div>
             <div id="chatAlert"></div>
             <div class="suggestions" id="chatSuggestions"></div>
@@ -351,7 +418,7 @@
               <textarea id="chatInput" rows="2" placeholder="Ask a question about the processed documents..." aria-label="Question"></textarea>
               <button type="submit" class="btn btn-primary" id="chatSendBtn">Ask</button>
             </form>
-            <p class="hint">Answers use the existing indexes. Indexes are not rebuilt per question. Retrieved passages and similarity scores are always shown so you can check the evidence.</p>
+            <p class="hint">Answers use the existing indexes. Indexes are not rebuilt per question. Retrieved passages and method-specific scores are always shown with a score label so you can check the evidence.</p>
           </div>
         </section>
       </div>

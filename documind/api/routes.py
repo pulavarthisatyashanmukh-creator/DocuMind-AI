@@ -8,6 +8,7 @@ from documind.api.schemas import (
     CustomEvaluationRequest,
     ProcessRequest,
     QARequest,
+    RetrievalSearchRequest,
     SettingsRequest,
 )
 from documind.api.service import SESSION_COOKIE, ApiError, SessionState
@@ -177,6 +178,17 @@ def recommendation(
     session: SessionState = Depends(get_session),
 ):
     return service.recommendation_payload(session, mode)
+
+
+# ---------------------------------------------------------------------------
+# Retrieval methods (semantic, BM25, hybrid, MMR)
+# ---------------------------------------------------------------------------
+
+@router.post("/retrieval/search")
+def retrieval_search(
+    payload: RetrievalSearchRequest, session: SessionState = Depends(get_session)
+):
+    return service.retrieve(session, payload)
 
 
 # ---------------------------------------------------------------------------

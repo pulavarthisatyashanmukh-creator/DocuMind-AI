@@ -121,11 +121,16 @@ def check_sufficient_evidence(
     question: str,
     results,
     min_similarity: float = DEFAULT_MIN_SIMILARITY,
+    apply_score_threshold: bool = True,
 ) -> tuple[bool, str]:
     """Return (is_sufficient, reason) using a documented heuristic score gate.
 
     The highest similarity score is not treated as proof that the question is
     answerable. The threshold is a heuristic, not a calibrated probability.
+
+    apply_score_threshold is True for semantic retrieval only. BM25, RRF and
+    MMR scores do not use the cosine similarity scale, so the threshold is
+    not applied to them.
     """
     if not isinstance(question, str) or not question.strip():
         raise ValueError("question must be a non-empty string")
@@ -138,7 +143,7 @@ def check_sufficient_evidence(
             "There is not enough evidence to answer.",
         )
     top_score = float(result_list[0].score)
-    if top_score < threshold:
+    if apply_score_threshold and top_score < threshold:
         return (
             False,
             f"The best matching passage has a similarity score of "
@@ -156,6 +161,7 @@ def extract_sentences(
     max_sentences: int = 3,
     min_similarity: float = DEFAULT_MIN_SIMILARITY,
     min_term_matches: int = 1,
+    apply_score_threshold: bool = True,
 ) -> list[ExtractedSentence]:
     """Select the most relevant sentences from the retrieved chunks."""
     if not isinstance(question, str) or not question.strip():
@@ -176,7 +182,7 @@ def extract_sentences(
 
     for result in results:
         chunk = result.chunk
-        if float(result.score) < threshold:
+        if apply_score_threshold and float(result.score) < threshold:
             continue
         positions = split_sentences(chunk.text)
         if not positions:
@@ -200,7 +206,12 @@ def extract_sentences(
                 continue
             seen_sentences.add(normalized)
             overlap = len(matched) / len(term_set)
-            score = 0.65 * overlap + 0.35 * max(0.0, float(result.score))
+            if apply_score_threshold:
+                score = 0.65 * overlap + 0.35 * max(0.0, float(result.score))
+            else:
+                # Non-cosine scores (BM25, RRF, MMR) stay out of the sentence
+                # ranking. Sentence selection uses question-term overlap only.
+                score = overlap
             trimmed_start = start
             while trimmed_start < end and chunk.text[trimmed_start].isspace():
                 trimmed_start += 1
@@ -256,10 +267,13 @@ def extractive_answer(
     results,
     max_sentences: int = 3,
     min_similarity: float = DEFAULT_MIN_SIMILARITY,
+    apply_score_threshold: bool = True,
 ) -> AnswerResult:
     """Build an extractive, citation-preserving answer from retrieved chunks."""
     threshold = validate_min_similarity(min_similarity)
-    sufficient, reason = check_sufficient_evidence(question, results, threshold)
+    sufficient, reason = check_sufficient_evidence(
+        question, results, threshold, apply_score_threshold=apply_score_threshold
+    )
     if not sufficient:
         return AnswerResult(
             mode="insufficient_evidence",
@@ -275,6 +289,7 @@ def extractive_answer(
         results,
         max_sentences=max_sentences,
         min_similarity=threshold,
+        apply_score_threshold=apply_score_threshold,
     )
     if not extracts:
         message = (

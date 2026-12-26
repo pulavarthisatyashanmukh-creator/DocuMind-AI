@@ -99,12 +99,14 @@ def _fallback_answer(
     note: str,
     min_similarity: float,
     max_sentences: int,
+    apply_score_threshold: bool = True,
 ) -> AnswerResult:
     fallback = extractive_answer(
         question,
         results,
         max_sentences=max_sentences,
         min_similarity=min_similarity,
+        apply_score_threshold=apply_score_threshold,
     )
     fallback.mode = (
         "insufficient_evidence" if fallback.insufficient else "extractive_fallback"
@@ -122,10 +124,13 @@ def generative_answer(
     max_context_chars: int = DEFAULT_MAX_CONTEXT_CHARS,
     max_sentences: int = 3,
     preferred_models: tuple[str, ...] | None = None,
+    apply_score_threshold: bool = True,
 ) -> AnswerResult:
     """Try a local Ollama model. Fall back to extractive mode on any problem."""
     threshold = validate_min_similarity(min_similarity)
-    sufficient, reason = check_sufficient_evidence(question, results, threshold)
+    sufficient, reason = check_sufficient_evidence(
+        question, results, threshold, apply_score_threshold=apply_score_threshold
+    )
     if not sufficient:
         return AnswerResult(
             mode="insufficient_evidence",
@@ -147,6 +152,7 @@ def generative_answer(
             f"({exc}). Showing an extractive answer instead.",
             threshold,
             max_sentences,
+            apply_score_threshold=apply_score_threshold,
         )
     if not model:
         return _fallback_answer(
@@ -156,6 +162,7 @@ def generative_answer(
             "downloaded automatically. Showing an extractive answer instead.",
             threshold,
             max_sentences,
+            apply_score_threshold=apply_score_threshold,
         )
 
     passages = _included_passages(results, max_context_chars)
@@ -170,6 +177,7 @@ def generative_answer(
             f"Generative mode failed ({exc}). Showing an extractive answer instead.",
             threshold,
             max_sentences,
+            apply_score_threshold=apply_score_threshold,
         )
     elapsed = time.perf_counter() - start
     if not isinstance(text, str) or not text.strip():
@@ -180,6 +188,7 @@ def generative_answer(
             "answer instead.",
             threshold,
             max_sentences,
+            apply_score_threshold=apply_score_threshold,
         )
 
     sources = [
