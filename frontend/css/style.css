@@ -1571,6 +1571,89 @@ input:disabled {
   max-height: 150px;
 }
 
+/* ---------- AI Agent ---------- */
+
+.agent-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.agent-flow-step {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(99, 102, 241, 0.12);
+  color: #c7d2fe;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.agent-query-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.agent-query-label textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+}
+
+.agent-controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.agent-actions {
+  margin-top: 12px;
+}
+
+.agent-history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.agent-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-entry .bubble-user {
+  max-width: 90%;
+}
+
+.agent-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-answer {
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.agent-args {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #cdd5f5;
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 1120px) {
@@ -1588,6 +1671,9 @@ input:disabled {
   }
   .compare-controls .btn {
     justify-self: start;
+  }
+  .agent-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .hero-panel {
     grid-template-columns: 1fr;
@@ -1667,7 +1753,8 @@ input:disabled {
   .form-grid,
   .filter-bar,
   .chat-controls,
-  .compare-controls {
+  .compare-controls,
+  .agent-controls {
     grid-template-columns: 1fr;
   }
   .hero-copy h2 {

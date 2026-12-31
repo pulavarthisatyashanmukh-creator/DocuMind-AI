@@ -21,6 +21,7 @@ DEFAULT_STATE = {
     "processed_summary": None,
     "evaluation": None,
     "chat_history": [],
+    "agent_history": [],
     "invalidation_message": None,
 }
 
@@ -39,6 +40,7 @@ def invalidate_indexes(state, reason: str) -> None:
     state["processed_summary"] = None
     state["evaluation"] = None
     state["chat_history"] = []
+    state["agent_history"] = []
     state["invalidation_message"] = reason
 
 

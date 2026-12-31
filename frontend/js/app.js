@@ -11,6 +11,7 @@ const VIEW_META = {
   recommendation: { title: "Intelligent Recommendation", subtitle: "Transparent, measured strategy recommendation" },
   compare: { title: "Retrieval Comparison", subtitle: "Compare semantic, BM25, hybrid and MMR retrieval on one query" },
   chat: { title: "Document Chat", subtitle: "Grounded answers with source citations" },
+  agent: { title: "AI Agent", subtitle: "Single agent with five tools and clear selection labels" },
 };
 
 const STRATEGY_LABELS = { fixed: "Fixed-size", recursive: "Recursive", semantic: "Semantic" };
@@ -79,6 +80,32 @@ const SCORE_HINTS = {
   mmr: "MMR scale: objective value for the chosen lambda, higher is better. Not a cosine similarity. The min-similarity gate is not applied.",
 };
 
+const AGENT_TOOL_LABELS = {
+  auto: "Auto (agent chooses)",
+  document_search: "Document Search",
+  calculator: "Calculator",
+  datetime: "Date and Time",
+  summarize: "Document Summarization",
+  retrieval_selection: "Retrieval Selection",
+};
+const AGENT_MODE_BADGES = {
+  llm_agent: "LLM-driven selection · JSON prompt",
+  rule_based_fallback: "Rule-based selection · offline (no LLM)",
+  manual_tool: "Manual tool selection",
+};
+const AGENT_MODE_CLASSES = {
+  llm_agent: "badge badge-green",
+  rule_based_fallback: "badge badge-blue",
+  manual_tool: "badge badge-amber",
+};
+const AGENT_EXAMPLES = [
+  "What is retrieval augmented generation?",
+  "Calculate (12 + 8) * 3 / 5",
+  "What is the current date and time in UTC?",
+  "Summarize the documents in 5 sentences.",
+  "Which retrieval method should I use for exact keyword lookup?",
+];
+
 const state = {
   section: "overview",
   source: "sample",
@@ -89,6 +116,7 @@ const state = {
   recommendation: { mode: "balanced", data: null },
   compare: { busy: false },
   chat: { history: [], busy: false, shellFor: null },
+  agent: { history: [], busy: false, tools: null, examplesRendered: false },
 };
 
 /* ------------------------------------------------------------------ */
@@ -1801,6 +1829,354 @@ async function clearChat() {
 }
 
 /* ------------------------------------------------------------------ */
+/* AI Agent                                                           */
+/* ------------------------------------------------------------------ */
+
+async function loadAgent() {
+  const output = byId("agentOutput");
+  try {
+    const [overview, tools, history] = await Promise.all([
+      api("/api/overview"),
+      api("/api/agent/tools"),
+      api("/api/agent/history"),
+    ]);
+    state.overview = overview;
+    state.agent.tools = tools;
+    state.agent.history = history.history || [];
+    updateChips(overview);
+    populateAgentControls(overview);
+    syncAgentControls();
+    renderAgentExamples();
+    renderAgentHistory();
+    updateAgentModeNote(overview, tools);
+  } catch (err) {
+    setAlert(byId("agentAlert"), `Could not load the AI Agent: ${err.message}`, "error");
+    clear(output);
+    output.appendChild(el("div", { class: "panel" }, emptyState(
+      "Could not load the AI Agent",
+      err.message,
+      null,
+      null
+    )));
+  }
+}
+
+function populateAgentControls(overview) {
+  const strategySelect = byId("agentStrategy");
+  const previousStrategy = strategySelect.value;
+  clear(strategySelect);
+  strategySelect.appendChild(el("option", { value: "", text: "First indexed strategy" }));
+  const strategies = (overview.pipeline || {}).strategies || [];
+  for (const strategy of strategies) {
+    strategySelect.appendChild(el("option", {
+      value: strategy,
+      text: `${STRATEGY_LABELS[strategy] || strategy} (${strategy})`,
+    }));
+  }
+  if (previousStrategy && strategies.includes(previousStrategy)) {
+    strategySelect.value = previousStrategy;
+  }
+
+  const sourceSelect = byId("agentSource");
+  const previousSource = sourceSelect.value;
+  clear(sourceSelect);
+  sourceSelect.appendChild(el("option", { value: "", text: "All documents" }));
+  const names = [];
+  for (const row of (overview.documents || {}).rows || []) {
+    if (!row.file_name) continue;
+    sourceSelect.appendChild(el("option", { value: row.file_name, text: row.file_name }));
+    names.push(row.file_name);
+  }
+  if (previousSource && names.includes(previousSource)) {
+    sourceSelect.value = previousSource;
+  }
+}
+
+function syncAgentControls() {
+  const tool = byId("agentTool").value;
+  const method = byId("agentMethod").value;
+  const showStrategy = ["auto", "document_search", "summarize", "retrieval_selection"].includes(tool);
+  const showSearch = ["auto", "document_search"].includes(tool);
+  const showSummary = ["auto", "summarize"].includes(tool);
+  byId("agentStrategyWrap").classList.toggle("hidden", !showStrategy);
+  byId("agentMethodWrap").classList.toggle("hidden", !showSearch);
+  byId("agentTopKWrap").classList.toggle("hidden", !showSearch);
+  byId("agentLambdaWrap").classList.toggle("hidden", !(showSearch && method === "mmr"));
+  byId("agentSummaryWrap").classList.toggle("hidden", !showSummary);
+  byId("agentSourceWrap").classList.toggle("hidden", !showSummary);
+}
+
+function renderAgentExamples() {
+  if (state.agent.examplesRendered) return;
+  const wrap = byId("agentSuggestions");
+  clear(wrap);
+  for (const example of AGENT_EXAMPLES) {
+    wrap.appendChild(el("button", {
+      type: "button",
+      class: "suggestion-chip",
+      text: example,
+      onclick: () => {
+        byId("agentMessage").value = example;
+        byId("agentMessage").focus();
+      },
+    }));
+  }
+  state.agent.examplesRendered = true;
+}
+
+function updateAgentModeNote(overview, tools) {
+  const note = byId("agentModeNote");
+  if (!note) return;
+  const ollama = (tools || {}).ollama || (overview.runtime || {}).ollama || {};
+  const availability = ollama.available
+    ? `Local Ollama is available (models: ${(ollama.models || []).join(", ") || "none"}). LLM-driven selection uses a JSON prompt with the local model. This is not native Ollama function calling.`
+    : `Local Ollama is not available (${ollama.error || "no response"}). Automatic selection uses deterministic offline rules and is labeled as rule-based, not LLM-generated.`;
+  const indexed = (overview.pipeline || {}).indexed;
+  const docsNote = indexed
+    ? `Indexed strategies: ${((overview.pipeline || {}).strategies || []).join(", ")}.`
+    : "No documents are indexed yet. Calculator, Date and Time and Retrieval Selection work without documents. Document Search and Document Summarization return a clear error until documents are processed.";
+  note.textContent = `${availability} ${docsNote} Manual tool selection is labeled as manual.`;
+}
+
+function agentToolResultRows(entry) {
+  const result = entry.tool_result || {};
+  const data = result.data || {};
+  const rows = [];
+  if (entry.tool === "document_search") {
+    rows.push({ key: "Retrieval method", value: `${data.retrieval_method_label || "n/a"} (${data.retrieval_method || "n/a"})` });
+    rows.push({ key: "Chunking strategy", value: `${data.strategy_label || "n/a"} (${data.strategy || "n/a"})` });
+    rows.push({ key: "Score label", value: data.score_label || "n/a" });
+    rows.push({ key: "Results", value: `${data.count ?? 0} of top-k ${data.top_k ?? "n/a"}` });
+    rows.push({ key: "Query embedding time", value: `${fmtNum((data.query_embedding_seconds || 0) * 1000, 3)} ms` });
+    rows.push({ key: "Search time", value: `${fmtNum((data.search_seconds || 0) * 1000, 3)} ms` });
+    rows.push({ key: "Answer mode", value: `${data.answer_mode || "extractive"} · ${data.answer_note || ""}` });
+    rows.push({ key: "Method note", value: data.method_note || "" });
+  } else if (entry.tool === "calculator") {
+    rows.push({ key: "Expression", value: data.expression || "n/a" });
+    rows.push({ key: "Result", value: String(data.formatted_result ?? data.result ?? "n/a") });
+    rows.push({ key: "Normalized expression", value: data.normalized_expression || "n/a" });
+    rows.push({ key: "Allowed functions", value: (data.allowed_functions || []).join(", ") });
+    rows.push({ key: "Safety", value: "Strict AST allowlist. No eval() or exec()." });
+  } else if (entry.tool === "datetime") {
+    rows.push({ key: "Timezone mode", value: data.timezone_mode || "n/a" });
+    rows.push({ key: "Date", value: data.date || "n/a" });
+    rows.push({ key: "Time", value: data.time || "n/a" });
+    rows.push({ key: "Weekday", value: data.weekday || "n/a" });
+    rows.push({ key: "Timezone", value: `${data.timezone || "n/a"} (${data.utc_offset || "n/a"})` });
+    rows.push({ key: "ISO date and time", value: data.iso_datetime || "n/a" });
+  } else if (entry.tool === "summarize") {
+    rows.push({ key: "Summary mode", value: `${data.summary_label || "Extractive summary · not LLM-generated"}` });
+    rows.push({ key: "Chunking strategy", value: `${data.strategy_label || "n/a"} (${data.strategy || "n/a"})` });
+    rows.push({ key: "Source filter", value: data.source_filter || "all documents" });
+    rows.push({ key: "Summary length", value: `${data.max_sentences ?? "n/a"} sentence(s)` });
+    rows.push({ key: "Sentences selected", value: String(data.sentence_count ?? 0) });
+    rows.push({ key: "Available documents", value: (data.available_sources || []).join(", ") || "none" });
+    rows.push({ key: "Note", value: data.note || "" });
+  } else if (entry.tool === "retrieval_selection") {
+    rows.push({ key: "Recommended method", value: `${data.recommended_method_label || "n/a"} (${data.recommended_method || "n/a"})` });
+    rows.push({ key: "Recommendation basis", value: data.heuristic_label || data.recommendation_basis || "heuristic" });
+    rows.push({ key: "Reason", value: data.reason || "n/a" });
+    rows.push({ key: "Signals", value: (data.signals || []).join(", ") || "none" });
+    const chunking = data.chunking_recommendation || {};
+    rows.push({
+      key: "Chunking recommendation",
+      value: chunking.available
+        ? `${chunking.recommended_strategy} (${chunking.mode_label || chunking.mode || "balanced"} mode, reused from the existing evaluation)`
+        : `not available: ${chunking.note || "no valid evaluation"}`,
+    });
+    rows.push({ key: "Score comparison", value: data.score_comparison_note || "Raw scores across methods are not compared." });
+  }
+  if (result.mode_label) rows.unshift({ key: "Tool mode", value: result.mode_label });
+  return rows;
+}
+
+function agentPassage(passage) {
+  const score = typeof passage.score === "number" ? fmtNum(passage.score, 4) : "n/a";
+  const details = el("details");
+  details.appendChild(el("summary", {
+    text: `#${passage.rank} · ${score} · ${passage.citation || "unknown source"} · ${passage.chunk_id || ""}`,
+  }));
+  details.appendChild(el("div", {
+    class: "bubble-meta",
+    style: { marginBottom: "7px" },
+    text: `${passage.source || "unknown source"}${passage.page_number !== null && passage.page_number !== undefined ? ` · page ${passage.page_number}` : ""} · ${passage.score_label || "score"}`,
+  }));
+  details.appendChild(el("div", { class: "passage-text", text: passage.text || "" }));
+  return details;
+}
+
+function renderAgentEntry(entry) {
+  const mode = entry.agent_mode || "rule_based_fallback";
+  const wrap = el("div", { class: "agent-entry" });
+  wrap.appendChild(el("div", { class: "bubble bubble-user" }, [
+    el("div", { class: "bubble-head" }, [
+      el("span", { class: "badge", text: "User Query" }),
+      el("span", { class: "bubble-time", text: entry.timestamp || "" }),
+    ]),
+    el("div", { class: "answer-text", text: entry.query || "" }),
+  ]));
+
+  const card = el("div", { class: "panel agent-result" });
+  card.appendChild(el("div", { class: "bubble-head" }, [
+    el("span", { class: "badge badge-blue", text: `Tool: ${entry.tool_label || AGENT_TOOL_LABELS[entry.tool] || entry.tool} (${entry.tool})` }),
+    el("span", { class: AGENT_MODE_CLASSES[mode] || "badge", text: AGENT_MODE_BADGES[mode] || entry.agent_mode_label || mode }),
+    el("span", { class: "badge", text: `Selection: ${entry.selection_source_label || entry.selection_source || "n/a"}` }),
+    entry.llm_model ? el("span", { class: "badge", text: `Model: ${entry.llm_model}` }) : null,
+  ]));
+  card.appendChild(el("div", { class: "compare-meta", style: { marginTop: "8px" } }, [
+    el("span", { class: "badge", text: `Tool execution: ${fmtNum((entry.tool_seconds || 0) * 1000, 2)} ms` }),
+    el("span", { class: "badge", text: `Total: ${fmtNum((entry.total_seconds || 0) * 1000, 2)} ms` }),
+    el("span", { class: "badge", text: `Ollama: ${entry.ollama_available ? "available" : "not available"}` }),
+  ]));
+  card.appendChild(el("div", {
+    class: "answer-text agent-answer",
+    style: { whiteSpace: "pre-line", marginTop: "10px" },
+    text: entry.answer_text || "",
+  }));
+  if (entry.selection_reason) {
+    card.appendChild(el("div", { class: "bubble-meta", text: `Selection reason: ${entry.selection_reason}` }));
+  }
+  if (entry.fallback_reason) {
+    card.appendChild(el("div", { class: "alert alert-warning", style: { margin: "8px 0 0" }, text: entry.fallback_reason }));
+  }
+  if (entry.message) {
+    card.appendChild(el("div", { class: "bubble-meta", text: entry.message }));
+  }
+
+  if (Array.isArray(entry.citations) && entry.citations.length) {
+    card.appendChild(el("strong", { style: { fontSize: "12px", display: "block", marginTop: "8px" }, text: "Citations" }));
+    card.appendChild(el("ol", { class: "source-list" }, entry.citations.map((citation) => el("li", { text: citation }))));
+  }
+  if (Array.isArray(entry.sources) && entry.sources.length) {
+    card.appendChild(el("strong", { style: { fontSize: "12px", display: "block", marginTop: "8px" }, text: "Sources" }));
+    const list = el("ol", { class: "source-list" });
+    for (const source of entry.sources) {
+      let text = `[${source.index}] ${source.citation || "unknown source"}`;
+      if (source.page_number !== null && source.page_number !== undefined) text += ` · page ${source.page_number}`;
+      if (source.chunk_id) text += ` · ${source.chunk_id}`;
+      list.appendChild(el("li", { text }));
+    }
+    card.appendChild(list);
+  }
+  if (Array.isArray(entry.passages) && entry.passages.length) {
+    card.appendChild(el("strong", { style: { fontSize: "12px", display: "block", marginTop: "8px" }, text: `Retrieved passages (${entry.passages.length})` }));
+    const passages = el("div", { class: "passages" });
+    for (const passage of entry.passages) passages.appendChild(agentPassage(passage));
+    card.appendChild(passages);
+  }
+
+  const details = el("details", { style: { marginTop: "12px" } });
+  details.appendChild(el("summary", { text: "Tool arguments and execution details" }));
+  details.appendChild(kvRows([
+    { key: "Selected tool", value: `${entry.tool_label || entry.tool} (${entry.tool})` },
+    { key: "Selection source", value: `${entry.selection_source_label || entry.selection_source} · ${entry.agent_mode_label || mode}` },
+    { key: "Selection reason", value: entry.selection_reason || "n/a" },
+    { key: "Tool arguments", value: el("pre", { class: "agent-args", text: JSON.stringify(entry.arguments || {}, null, 2) }) },
+    ...agentToolResultRows(entry),
+    { key: "Tool execution time", value: `${fmtNum((entry.tool_seconds || 0) * 1000, 2)} ms (${fmtNum(entry.tool_seconds || 0, 4)} s)` },
+    { key: "Total execution time", value: `${fmtNum((entry.total_seconds || 0) * 1000, 2)} ms (${fmtNum(entry.total_seconds || 0, 4)} s)` },
+    { key: "Ollama available", value: entry.ollama_available ? "yes" : "no" },
+    { key: "LLM model", value: entry.llm_model || "none" },
+    { key: "Fallback reason", value: entry.fallback_reason || "none" },
+    { key: "Selection note", value: entry.selection_note || "n/a" },
+  ]));
+  card.appendChild(details);
+  wrap.appendChild(card);
+  return wrap;
+}
+
+function renderAgentHistory() {
+  const output = byId("agentOutput");
+  clear(output);
+  if (!state.agent.history.length) {
+    output.appendChild(el("div", { class: "panel" }, emptyState(
+      "No agent runs yet",
+      "Type a request above or choose an example prompt. The agent selects one tool, runs it and shows the answer with citations and execution details.",
+      null,
+      null
+    )));
+    return;
+  }
+  const log = el("div", { class: "agent-history" });
+  for (const entry of state.agent.history) log.appendChild(renderAgentEntry(entry));
+  output.appendChild(log);
+}
+
+async function sendAgent(event) {
+  if (event) event.preventDefault();
+  if (state.agent.busy) return;
+  const input = byId("agentMessage");
+  const message = input.value.trim();
+  if (!message) {
+    setAlert(byId("agentAlert"), "Type a request first.", "error");
+    return;
+  }
+  const tool = byId("agentTool").value;
+  const strategy = byId("agentStrategy").value;
+  const retrieval_method = byId("agentMethod").value;
+  const top_k = parseInt(byId("agentTopK").value, 10);
+  if (!Number.isInteger(top_k) || top_k < 1 || top_k > 10) {
+    setAlert(byId("agentAlert"), "Top-k must be between 1 and 10.", "error");
+    return;
+  }
+  const mmr_lambda = parseFloat(byId("agentLambda").value);
+  if (!Number.isFinite(mmr_lambda) || mmr_lambda < 0 || mmr_lambda > 1) {
+    setAlert(byId("agentAlert"), "MMR lambda must be a number between 0 and 1.", "error");
+    return;
+  }
+  const max_sentences = parseInt(byId("agentSummaryLength").value, 10);
+  if (!Number.isInteger(max_sentences) || max_sentences < 1 || max_sentences > 20) {
+    setAlert(byId("agentAlert"), "Summary length must be between 1 and 20 sentences.", "error");
+    return;
+  }
+  const source = byId("agentSource").value || null;
+  state.agent.busy = true;
+  const button = byId("agentRunBtn");
+  const progress = byId("agentProgress");
+  button.disabled = true;
+  progress.classList.remove("hidden");
+  setAlert(byId("agentAlert"), "", "info");
+  try {
+    const entry = await api("/api/agent/run", {
+      method: "POST",
+      body: {
+        message,
+        tool,
+        strategy,
+        top_k,
+        retrieval_method,
+        mmr_lambda,
+        source,
+        max_sentences,
+      },
+    });
+    state.agent.history.push(entry);
+    input.value = "";
+    renderAgentHistory();
+    toast(`Agent ran with ${entry.tool_label || entry.tool}.`, "success");
+  } catch (err) {
+    setAlert(byId("agentAlert"), err.message, "error");
+    toast(err.message, "error");
+  } finally {
+    state.agent.busy = false;
+    button.disabled = false;
+    progress.classList.add("hidden");
+  }
+}
+
+async function clearAgent() {
+  try {
+    await api("/api/agent/clear", { method: "POST" });
+    state.agent.history = [];
+    renderAgentHistory();
+    setAlert(byId("agentAlert"), "", "info");
+    toast("Agent history cleared.", "info");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Clear session                                                      */
 /* ------------------------------------------------------------------ */
 
@@ -1813,6 +2189,7 @@ async function clearSession() {
     state.recommendation = { mode: state.recommendation.mode, data: null };
     state.compare = { busy: false };
     state.chat = { history: [], busy: false, shellFor: null };
+    state.agent = { history: [], busy: false, tools: state.agent.tools, examplesRendered: state.agent.examplesRendered };
     state.chunks = { ...state.chunks, strategy: null, document: "all", page: 1, search: "", data: null };
     byId("chunkSearch").value = "";
     clear(byId("compareOutput"));
@@ -1822,6 +2199,8 @@ async function clearSession() {
     setAlert(byId("evalSampleAlert"), "", "info");
     setAlert(byId("evalCustomAlert"), "", "info");
     setAlert(byId("chatAlert"), "", "info");
+    setAlert(byId("agentAlert"), "", "info");
+    clear(byId("agentOutput"));
     toast("Session cleared.", "success");
     await loadOverview();
     navigate(state.section);
@@ -1842,6 +2221,7 @@ const loaders = {
   recommendation: loadRecommendation,
   compare: loadCompare,
   chat: loadChat,
+  agent: loadAgent,
 };
 
 let searchTimer = null;
@@ -1945,6 +2325,18 @@ function wireEvents() {
   byId("chatMethod").addEventListener("change", syncChatMethod);
   byId("chatMode").addEventListener("change", () => updateOllamaNote(state.overview));
   byId("clearChatBtn").addEventListener("click", clearChat);
+
+  // AI Agent
+  byId("agentRunBtn").addEventListener("click", sendAgent);
+  byId("clearAgentBtn").addEventListener("click", clearAgent);
+  byId("agentTool").addEventListener("change", syncAgentControls);
+  byId("agentMethod").addEventListener("change", syncAgentControls);
+  byId("agentMessage").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      sendAgent();
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", () => {

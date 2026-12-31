@@ -13,6 +13,23 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from documind.agent import (
+    AGENT_MODES,
+    AGENT_MODE_LABELS,
+    LLM_SELECTION_NOTE,
+    MANUAL_SELECTION_NOTE,
+    MAX_AGENT_HISTORY,
+    RULE_SELECTION_NOTE,
+    SELECTION_SOURCES,
+    SELECTION_SOURCE_LABELS,
+    TOOL_LABELS,
+    TOOL_NAMES,
+    MissingDocumentsError,
+    ToolError,
+    get_tool as agent_get_tool,
+    list_tools as agent_list_tools,
+    run_agent,
+)
 from documind.chunking.base import DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP
 from documind.embeddings.embedder import get_embedding_model
 from documind.evaluation.dataset import (
@@ -72,6 +89,8 @@ STRATEGY_LABELS = {
 }
 MAX_TOP_K = 10
 OLLAMA_CACHE_SECONDS = 15.0
+AGENT_LLM_TIMEOUT = 15.0
+MAX_AGENT_SOURCE_LENGTH = 200
 
 
 class ApiError(Exception):
@@ -308,7 +327,7 @@ def health_payload() -> dict:
     return {
         "status": "ok",
         "app": "DocuMind AI",
-        "phase": "Phase 7 - FastAPI interface + Week 2 retrieval methods",
+        "phase": "Phase 8 - FastAPI interface + Week 3 single agent",
         "faiss_available": faiss_is_available(),
         "python": platform.python_version(),
     }
@@ -653,6 +672,7 @@ def process_documents(
             data["processed_summary"] = summary
             data["evaluation"] = None
             data["chat_history"] = []
+            data["agent_history"] = []
             data["invalidation_message"] = None
             session.pending_docs = None
             session.pending_overview = []
@@ -1127,6 +1147,127 @@ def retrieve(session: SessionState, request) -> dict:
     return payload
 
 
+# ---------------------------------------------------------------------------
+# Single AI agent (Week 3)
+# ---------------------------------------------------------------------------
+
+def agent_tools() -> dict:
+    """Return the tool registry metadata and selection mode information."""
+    return {
+        "tools": agent_list_tools(),
+        "tool_names": list(TOOL_NAMES),
+        "tool_labels": dict(TOOL_LABELS),
+        "default_tool": "auto",
+        "selection_sources": list(SELECTION_SOURCES),
+        "selection_source_labels": dict(SELECTION_SOURCE_LABELS),
+        "agent_modes": list(AGENT_MODES),
+        "agent_mode_labels": dict(AGENT_MODE_LABELS),
+        "max_history": MAX_AGENT_HISTORY,
+        "llm_selection_note": LLM_SELECTION_NOTE,
+        "rule_selection_note": RULE_SELECTION_NOTE,
+        "manual_selection_note": MANUAL_SELECTION_NOTE,
+        "ollama": get_ollama_status_cached(),
+    }
+
+
+def agent_run(session: SessionState, request) -> dict:
+    """Run one agent request and store the result in the session history."""
+    message = request.message if isinstance(request.message, str) else ""
+    if not message.strip():
+        raise ApiError("Type a request first.", 400)
+    tool = request.tool if isinstance(request.tool, str) else ""
+    tool = tool.strip().lower() or "auto"
+    if tool != "auto":
+        try:
+            agent_get_tool(tool)
+        except ToolError as exc:
+            raise ApiError(str(exc), 400) from exc
+    strategy = str(request.strategy or "").lower().strip()
+    top_k = _to_int(request.top_k, "top_k", 1, MAX_TOP_K)
+    max_sentences = _to_int(request.max_sentences, "max_sentences", 1, 20)
+    retrieval_method, mmr_lambda = _retrieval_settings(request)
+    source = None
+    if request.source is not None:
+        if not isinstance(request.source, str):
+            raise ApiError("source must be a document name.", 400)
+        source = request.source.strip() or None
+        if source is not None and len(source) > MAX_AGENT_SOURCE_LENGTH:
+            raise ApiError("source name is too long.", 400)
+    timezone_mode = None
+    if request.timezone is not None:
+        if not isinstance(request.timezone, str):
+            raise ApiError("timezone must be 'local' or 'utc'.", 400)
+        timezone_mode = request.timezone.strip().lower() or None
+        if timezone_mode is not None and timezone_mode not in ("local", "utc"):
+            raise ApiError("timezone must be 'local' or 'utc'.", 400)
+
+    with session.lock:
+        data = session.data
+        pipeline = data["pipeline"]
+        evaluation = data["evaluation"]
+        documents = data["docs"]
+
+    ollama_status = get_ollama_status_cached()
+    client = None
+    if ollama_status.get("available"):
+        client = OllamaClient(
+            read_timeout=2.0,
+            generate_timeout=AGENT_LLM_TIMEOUT,
+        )
+    try:
+        result = run_agent(
+            message,
+            pipeline=pipeline,
+            evaluation=evaluation,
+            documents=documents,
+            tool=tool,
+            strategy=strategy,
+            top_k=top_k,
+            retrieval_method=retrieval_method,
+            mmr_lambda=mmr_lambda,
+            source=source,
+            max_sentences=max_sentences,
+            timezone_mode=timezone_mode,
+            ollama_client=client,
+            ollama_status=ollama_status,
+        )
+    except MissingDocumentsError as exc:
+        raise ApiError(str(exc), 409) from exc
+    except ToolError as exc:
+        raise ApiError(str(exc), 400) from exc
+    entry = {
+        "id": secrets.token_hex(4),
+        "timestamp": time.strftime("%H:%M:%S"),
+        **result.to_dict(),
+    }
+    from documind.api.schemas import AgentResponse
+
+    entry = AgentResponse(**entry).model_dump()
+    with session.lock:
+        history = session.data["agent_history"]
+        history.append(entry)
+        if len(history) > MAX_AGENT_HISTORY:
+            del history[:-MAX_AGENT_HISTORY]
+        session.data["agent_history"] = history
+    return entry
+
+
+def agent_history(session: SessionState) -> dict:
+    with session.lock:
+        history = list(session.data["agent_history"])
+    return {
+        "history": history,
+        "count": len(history),
+        "max_history": MAX_AGENT_HISTORY,
+    }
+
+
+def clear_agent(session: SessionState) -> dict:
+    with session.lock:
+        session.data["agent_history"] = []
+    return {"history": [], "count": 0, "max_history": MAX_AGENT_HISTORY}
+
+
 def chat_history(session: SessionState) -> dict:
     with session.lock:
         history = list(session.data["chat_history"])
@@ -1160,10 +1301,14 @@ __all__ = [
     "ApiError",
     "SESSION_COOKIE",
     "SessionState",
+    "agent_history",
+    "agent_run",
+    "agent_tools",
     "ask",
     "build_overview",
     "chat_history",
     "chunk_page",
+    "clear_agent",
     "clear_chat",
     "clear_ollama_cache",
     "clear_session",

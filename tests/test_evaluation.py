@@ -518,6 +518,10 @@ def test_onnx_evaluation_on_real_dataset_if_available():
         import onnxruntime  # noqa: F401
     except Exception as exc:
         pytest.skip(f"ONNX Runtime is not available: {exc}")
+    try:
+        import faiss  # noqa: F401
+    except Exception as exc:
+        pytest.skip(f"FAISS is not available: {exc}")
 
     docs = load_directory(SAMPLE_DOCS_DIR, skip_errors=False)
     dataset = load_eval_dataset(DEFAULT_DATASET_PATH)

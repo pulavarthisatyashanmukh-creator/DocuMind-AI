@@ -5,6 +5,8 @@ from fastapi.responses import JSONResponse, Response as RawResponse
 
 from documind.api import service
 from documind.api.schemas import (
+    AgentRequest,
+    AgentResponse,
     CustomEvaluationRequest,
     ProcessRequest,
     QARequest,
@@ -189,6 +191,30 @@ def retrieval_search(
     payload: RetrievalSearchRequest, session: SessionState = Depends(get_session)
 ):
     return service.retrieve(session, payload)
+
+
+# ---------------------------------------------------------------------------
+# Single AI agent (Week 3)
+# ---------------------------------------------------------------------------
+
+@router.get("/agent/tools")
+def agent_tools():
+    return service.agent_tools()
+
+
+@router.post("/agent/run", response_model=AgentResponse)
+def agent_run(payload: AgentRequest, session: SessionState = Depends(get_session)):
+    return service.agent_run(session, payload)
+
+
+@router.get("/agent/history")
+def agent_history(session: SessionState = Depends(get_session)):
+    return service.agent_history(session)
+
+
+@router.post("/agent/clear")
+def agent_clear(session: SessionState = Depends(get_session)):
+    return service.clear_agent(session)
 
 
 # ---------------------------------------------------------------------------

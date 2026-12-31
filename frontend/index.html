@@ -82,12 +82,25 @@
           </svg>
           <span class="nav-label">Document Chat</span>
         </button>
+        <button class="nav-item" data-goto="agent" title="AI Agent">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5" y="8" width="14" height="11" rx="2.5"></rect>
+            <path d="M12 8V4"></path>
+            <circle cx="12" cy="3" r="1.2"></circle>
+            <path d="M9 13h.01"></path>
+            <path d="M15 13h.01"></path>
+            <path d="M9.5 16h5"></path>
+            <path d="M3 12v3"></path>
+            <path d="M21 12v3"></path>
+          </svg>
+          <span class="nav-label">AI Agent</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
         <div class="footer-text">
           <span class="status-dot"></span>
-          <span>Local API · Week 2 retrieval</span>
+          <span>Local API · Week 3 single agent</span>
         </div>
         <span class="footer-note">No external services. Uploads stay in this session.</span>
       </div>
@@ -122,7 +135,7 @@
             <div class="hero-copy">
               <span class="eyebrow">Intelligent RAG pipeline</span>
               <h2>Intelligent Document Retrieval and Chunking Analytics</h2>
-              <p>Ingest PDF and TXT documents, compare fixed-size, recursive and semantic chunking with labeled evidence, read transparent recommendations, compare four retrieval methods, and ask grounded questions with citations.</p>
+              <p>Ingest PDF and TXT documents, compare fixed-size, recursive and semantic chunking with labeled evidence, read transparent recommendations, compare four retrieval methods, ask grounded questions with citations, and use a single AI agent with five tools.</p>
               <div class="hero-actions">
                 <button class="btn btn-primary" data-goto="ingestion">Ingest documents</button>
                 <button class="btn btn-ghost" data-goto="evaluation">Open evaluation dashboard</button>
@@ -420,6 +433,95 @@
             </form>
             <p class="hint">Answers use the existing indexes. Indexes are not rebuilt per question. Retrieved passages and method-specific scores are always shown with a score label so you can check the evidence.</p>
           </div>
+        </section>
+
+        <!-- AI Agent (Week 3) -->
+        <section class="view" id="view-agent" data-view="agent" aria-label="AI Agent">
+          <div class="panel">
+            <div class="section-head">
+              <h2>AI Agent</h2>
+              <p class="hint">One single agent with five tools. One tool runs per request. The agent selects a tool with the optional local Ollama model (JSON prompt, not native function calling) or with offline rule-based rules. You can also choose the tool manually. Rule-based selection is never labeled as LLM-generated.</p>
+            </div>
+            <div class="agent-flow" aria-label="Agent execution flow">
+              <span class="agent-flow-step">User Query</span>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <span class="agent-flow-step">Tool Selection</span>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <span class="agent-flow-step">Tool Execution</span>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <span class="agent-flow-step">Final Answer</span>
+            </div>
+            <label class="agent-query-label">User query
+              <textarea id="agentMessage" rows="2" placeholder="For example: What is retrieval augmented generation?"></textarea>
+            </label>
+            <div class="agent-controls">
+              <label>Tool selection
+                <select id="agentTool">
+                  <option value="auto" selected>Auto (agent chooses)</option>
+                  <option value="document_search">Document Search</option>
+                  <option value="calculator">Calculator</option>
+                  <option value="datetime">Date and Time</option>
+                  <option value="summarize">Document Summarization</option>
+                  <option value="retrieval_selection">Retrieval Selection</option>
+                </select>
+              </label>
+              <label id="agentStrategyWrap">Chunking strategy
+                <select id="agentStrategy">
+                  <option value="">First indexed strategy</option>
+                </select>
+              </label>
+              <label id="agentMethodWrap">Retrieval method
+                <select id="agentMethod">
+                  <option value="semantic" selected>Semantic (FAISS cosine)</option>
+                  <option value="bm25">BM25 keyword</option>
+                  <option value="hybrid">Hybrid (RRF)</option>
+                  <option value="mmr">MMR (relevance + diversity)</option>
+                </select>
+              </label>
+              <label class="hidden" id="agentLambdaWrap" title="MMR balance between relevance (1.0) and diversity (0.0).">MMR lambda
+                <input type="number" id="agentLambda" min="0" max="1" step="0.05" value="0.5">
+              </label>
+              <label id="agentTopKWrap">Top-k retrieval
+                <select id="agentTopK">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5" selected>5</option>
+                  <option value="6">6</option>
+                  <option value="7">7</option>
+                  <option value="8">8</option>
+                  <option value="9">9</option>
+                  <option value="10">10</option>
+                </select>
+              </label>
+              <label id="agentSummaryWrap">Summary length
+                <select id="agentSummaryLength">
+                  <option value="3">3 sentences</option>
+                  <option value="5" selected>5 sentences</option>
+                  <option value="8">8 sentences</option>
+                  <option value="10">10 sentences</option>
+                </select>
+              </label>
+              <label id="agentSourceWrap">Document for summary
+                <select id="agentSource">
+                  <option value="">All documents</option>
+                </select>
+              </label>
+            </div>
+            <div class="action-row agent-actions">
+              <button type="button" class="btn btn-primary" id="agentRunBtn">Run Agent</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="clearAgentBtn">Clear History</button>
+            </div>
+            <div class="progress hidden" id="agentProgress">
+              <div class="spinner" aria-hidden="true"></div>
+              <span id="agentProgressText">Selecting a tool and running it...</span>
+            </div>
+            <div id="agentAlert"></div>
+            <div class="suggestions" id="agentSuggestions"></div>
+            <p class="hint" id="agentModeNote"></p>
+          </div>
+          <div id="agentOutput"></div>
         </section>
       </div>
     </main>

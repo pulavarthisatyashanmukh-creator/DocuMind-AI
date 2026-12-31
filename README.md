@@ -8,8 +8,9 @@ NumPy fallback), evaluates the strategies with labeled retrieval questions,
 recommends a chunking strategy from the measured results, and answers questions
 with citations.
 
-Status: **Phase 7 complete: FastAPI backend and HTML/CSS/JS dashboard.**
+Status: **Phase 8 complete: FastAPI backend, HTML/CSS/JS dashboard and single AI agent.**
 **Week 2 adds four retrieval pipelines: semantic, BM25, hybrid (RRF) and MMR.**
+**Week 3 adds a single AI agent with five tools: document search, calculator, date and time, document summarization and retrieval selection.**
 The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
 
 ## Architecture
@@ -63,14 +64,23 @@ The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
         - generation/qa.py: ask_question() workflow (index is reused)
                     |
                     v
-        [7. Web interface]
+        [7. Single AI agent (Week 3)]
+        - agent/base.py: tool specs, tool results, mode and label constants
+        - agent/registry.py: five tools, argument validation, execution
+        - agent/selector.py: LLM JSON selection, offline rules, manual selection
+        - agent/agent.py: one-tool workflow and structured result
+        - agent/tools/: calculator, datetime_tool, document_search,
+          summarize, retrieval_selection
+                    |
+                    v
+        [8. Web interface]
         - main.py: FastAPI app, static files, startup entry point
         - api/routes.py: /api endpoints (same-origin, no CORS needed)
-        - api/service.py: per-session state, processing, evaluation, Q&A
-        - api/schemas.py: request models
-        - frontend/index.html: seven-section dashboard shell
+        - api/service.py: per-session state, processing, evaluation, Q&A, agent
+        - api/schemas.py: request and response models
+        - frontend/index.html: eight-section dashboard shell
         - frontend/css/style.css: dark navy/indigo/violet theme
-        - frontend/js/app.js: Fetch API logic, method comparison, CSS/SVG charts
+        - frontend/js/app.js: Fetch API logic, method comparison, agent UI, charts
         - app.py + ui/: Phase 6 Streamlit backup interface (still works)
 ```
 
@@ -81,7 +91,7 @@ The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
 |-- main.py                     # FastAPI entry point (start here)
 |-- app.py                      # Streamlit backup interface
 |-- frontend/
-|   |-- index.html              # Dashboard shell (seven sections)
+|   |-- index.html              # Dashboard shell (eight sections)
 |   |-- css/style.css           # Dark navy/indigo/violet theme
 |   `-- js/app.js               # Fetch API logic, charts, toasts
 |-- requirements.txt            # Core dependencies
@@ -112,6 +122,17 @@ The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
 |   |   |-- bm25.py             # BM25 keyword retrieval (Python + NumPy)
 |   |   |-- hybrid.py           # Reciprocal Rank Fusion (RRF)
 |   |   `-- mmr.py              # Maximal Marginal Relevance
+|   |-- agent/                  # Week 3 single agent
+|   |   |-- base.py             # tool specs, results, mode labels
+|   |   |-- registry.py         # five tools, validation, execution
+|   |   |-- selector.py         # LLM JSON selection and offline rules
+|   |   |-- agent.py            # single-agent workflow
+|   |   `-- tools/
+|   |       |-- calculator.py          # safe AST calculator
+|   |       |-- datetime_tool.py       # local and UTC date/time
+|   |       |-- document_search.py     # document search with 4 methods
+|   |       |-- summarize.py           # offline extractive summary
+|   |       `-- retrieval_selection.py # heuristic retrieval recommendation
 |   |-- generation/
 |   |   |-- extractive.py       # extractive answers, evidence gate
 |   |   |-- ollama_client.py    # optional local Ollama HTTP client
@@ -119,8 +140,8 @@ The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
 |   |   `-- qa.py               # ask_question() workflow
 |   |-- api/
 |   |   |-- routes.py           # FastAPI routes under /api
-|   |   |-- service.py          # session state, processing, evaluation, Q&A
-|   |   `-- schemas.py          # request models
+|   |   |-- service.py          # session state, processing, evaluation, Q&A, agent
+|   |   `-- schemas.py          # request and response models
 |   `-- ui/
 |       |-- service.py          # pure helper functions (testable)
 |       |-- state.py            # session state and invalidation
@@ -153,6 +174,7 @@ The Phase 6 Streamlit app (`app.py`) is kept as a working backup interface.
 | 6 | Corrections, extractive + optional Ollama answers, Streamlit app, docs | Done |
 | 7 | FastAPI backend, HTML/CSS/JS dashboard, tests, documentation | Done |
 | 8 | Week 2: retrieval pipelines (semantic, BM25, hybrid, MMR) and comparison UI | Done |
+| 9 | Week 3: single AI agent with five tools, selection modes, API and UI | Done |
 
 ## Week 2: Data retrieval pipelines
 
@@ -278,6 +300,162 @@ HTTP 409.
   forces ONNX with `backend="onnx"`, and the auto-backend test checks the
   documented order (Sentence Transformers first, ONNX otherwise).
 
+## Week 3: Single agent with tools
+
+### Objective
+
+Turn DocuMind AI into an agentic RAG application with one single agent. The
+agent chooses one tool per request, validates the tool arguments, runs the
+tool and returns a final answer with clear labels. There is no multi-agent
+logic and no autonomous loop. All Week 1 and Week 2 behavior is preserved.
+
+### Single-agent architecture
+
+New package `documind/agent/`:
+
+| File | Purpose |
+|------|---------|
+| `base.py` | Tool names, labels, mode and selection constants, `ToolSpec`, `ToolResult`, `ToolError`, `MissingDocumentsError` |
+| `registry.py` | Fixed registry of five tools, tool list, strict argument validation, document check and execution |
+| `selector.py` | LLM JSON prompt selection, deterministic offline rules and manual selection |
+| `agent.py` | `run_agent()`: validate input, select one tool, run it, collect timings, sources and passages |
+| `tools/calculator.py` | Safe calculator with `ast.parse` and a strict allowlist |
+| `tools/datetime_tool.py` | Current date, time, weekday and timezone (local or UTC) |
+| `tools/document_search.py` | Grounded document search with semantic, BM25, hybrid and MMR |
+| `tools/summarize.py` | Offline extractive summary from existing chunks |
+| `tools/retrieval_selection.py` | Heuristic retrieval method recommendation and valid chunking evaluation reuse |
+
+Workflow: `User Query -> Tool Selection -> Tool Execution -> Final Answer`.
+One tool runs per request. The agent reuses the session `RAGPipeline` and its
+existing chunks, indexes and embeddings. It never rebuilds an index.
+
+### The five tools
+
+| Tool | Name | What it does | Needs documents |
+|------|------|--------------|-----------------|
+| Document Search | `document_search` | Calls the existing `RAGPipeline.search()` with semantic, BM25, hybrid (RRF) or MMR retrieval. Returns an extractive grounded answer with citations, retrieved passages, method-specific scores and score labels, and timings. | Yes |
+| Calculator | `calculator` | Parses arithmetic with `ast.parse` and evaluates only an allowlisted AST: numbers, `+ - * / // % **`, parentheses, unary signs and `abs, ceil, cos, exp, floor, log, log10, log2, round, sin, sqrt, tan`. `^` is treated as power for convenience. Length (200 chars), AST nodes (60), nesting (16), exponent (100), intermediate magnitude and result size (`1e12`) limits are checked before expensive work. Never uses unrestricted `eval()` or `exec()`. | No |
+| Date and Time | `datetime` | Returns current date, time, weekday, timezone name, UTC offset and ISO timestamp from the local machine clock or UTC. | No |
+| Document Summarization | `summarize` | Offline extractive summary from existing chunks with the existing sentence splitter. Removes duplicate sentences, keeps document order, supports a source filter and a sentence limit (1-20), and returns citations. Clearly labeled as not LLM-generated. | Yes |
+| Retrieval Selection | `retrieval_selection` | Recommends semantic, BM25, hybrid or MMR from query wording with a clear heuristic label and reason. For chunking strategy recommendations it reuses an existing evaluation only when the evaluation matches the current documents and the recommended strategy is indexed. Does not compare raw scores across retrieval methods. | No (chunking reuse needs an evaluation) |
+
+The calculator rejects malicious input such as names, attributes, calls to
+functions not in the allowlist, lists, strings, lambdas, oversized exponents
+and oversized results. Division and modulo by zero return clear errors.
+
+### Tool selection and operating modes
+
+| Mode | `selection_source` | `agent_mode` | How it works |
+|------|--------------------|--------------|--------------|
+| LLM-driven | `llm` | `llm_agent` | The optional local Ollama model receives a prompt with the user request and tool descriptions and returns one JSON object `{"tool": ..., "arguments": {...}}`. The JSON, tool name and arguments are strictly validated against the registry. The prompt contains no document contents. This is JSON-prompt selection, not native Ollama function calling. |
+| Offline rule-based fallback | `rule_based` | `rule_based_fallback` | Deterministic keyword rules choose the tool when Ollama is unavailable, times out, has no local model or returns invalid JSON, an unknown tool or invalid arguments. Rules check calculator expressions, retrieval selection phrases, summary requests, date/time requests and default to document search. Document questions with numbers or date words stay document search. |
+| Manual | `manual` | `manual_tool` | The user chooses one of the five tools in the UI or API. |
+
+Clear labels:
+
+- An LLM response says `LLM-driven selection (JSON prompt)` and the selection
+  note says it is not native Ollama function calling.
+- A rule-based response says `Rule-based selection (offline, no LLM)` and
+  the note says no LLM was used. It is never labeled as LLM-generated.
+- A manual response says `Manual tool selection`.
+- `fallback_reason` explains why automatic selection used rules instead of
+  the LLM. `llm_model` is set only when a mocked or real local model made
+  the selection.
+
+Example queries:
+
+| Query | Auto-selected tool |
+|-------|--------------------|
+| `What is retrieval augmented generation?` | Document Search |
+| `Calculate (12 + 8) * 3 / 5` | Calculator |
+| `What is the current date and time in UTC?` | Date and Time |
+| `Summarize python_basics.txt in 3 sentences.` | Document Summarization (source filter `python_basics.txt`) |
+| `Which retrieval method should I use for exact keyword lookup?` | Retrieval Selection (heuristic: BM25) |
+| `What does the document say about the date of Python's release?` | Document Search (not Date and Time) |
+
+### Agent API
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/agent/tools` | Tool metadata, mode labels, Ollama status and history limit |
+| POST | `/api/agent/run` | Run one agent request |
+| GET | `/api/agent/history` | Agent history for this session (bounded to 20 entries) |
+| POST | `/api/agent/clear` | Clear agent history for this session |
+
+`AgentRequest` fields: `message`, `tool` (`auto` or a tool name), `strategy`,
+`top_k`, `retrieval_method`, `mmr_lambda`, `source`, `max_sentences` and
+`timezone`. `AgentResponse` returns the query, selected tool and label,
+arguments, final answer, tool result, sources, citations, passages, agent
+mode, selection source, selection reason and note, LLM model, Ollama
+availability, fallback reason, tool time and total time.
+
+Example API calls:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/agent/run \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Calculate (12 + 8) * 3 / 5"}'
+
+curl -X POST http://127.0.0.1:8000/api/agent/run \
+  -H "Content-Type: application/json" \
+  -d '{"message": "What is retrieval augmented generation?", "tool": "document_search", "strategy": "recursive", "retrieval_method": "hybrid", "top_k": 3}'
+```
+
+Validation: empty messages, unknown tools, bad `top_k`, bad `max_sentences`,
+unknown retrieval methods, bad MMR lambda, bad timezone, bad source names,
+malicious calculator expressions and division by zero return HTTP 400 with a
+clear message. Document tools without indexed documents return HTTP 409.
+Calculator, Date and Time and Retrieval Selection (heuristic) work without
+uploaded documents. Each session has its own locked, bounded history; it
+resets when documents are processed again, when the session is cleared or on
+the clear-history call.
+
+### AI Agent in the web app
+
+1. Open **AI Agent** in the sidebar.
+2. Type a query or click an example prompt button.
+3. Choose **Auto (agent chooses)** or one of the five tools manually.
+4. When relevant, choose the chunking strategy, retrieval method, MMR
+   lambda, top-k, document source and summary length. Irrelevant controls
+   are hidden for the chosen tool.
+5. Click **Run Agent**. The execution flow is shown at the top:
+   User Query -> Tool Selection -> Tool Execution -> Final Answer.
+6. Each answer card shows the tool badge, selection mode badge, selection
+   source, tool execution time, total time, Ollama availability, final
+   answer, citations, sources, expandable retrieved passages and expandable
+   tool arguments and execution details. History stays in the session and
+   **Clear History** removes it.
+
+### Week 3 test results
+
+- Full suite: `.venv\Scripts\python.exe -m pytest -q` -> **342 passed,
+  4 skipped** in 332.71 s (346 tests: 303 existing + 43 new Week 3 agent
+tests).
+- New tests: `tests/test_agent_tools.py` (five tools), `tests/test_agent.py`
+  (rule-based selection, manual selection, mocked LLM JSON selection,
+  invalid LLM output fallback, missing documents, validation) and
+  `tests/test_agent_api.py` (all four endpoints, all five tools, all four
+  retrieval methods, summarize filtering, validation, history, bounded
+  history, session isolation, Week 1/2 backward compatibility and frontend
+  markers).
+- `.venv\Scripts\python.exe -m pip check` -> `No broken requirements found.`
+- `node --check frontend/js/app.js` -> OK.
+- Real server: started `.venv/Scripts/python.exe main.py`, set ONNX +
+  NumPy (FAISS is blocked by a Windows Application Control policy on this
+  machine), processed sample documents, and verified all five tools through
+  `/api/agent/run` and in the browser. Document Search, BM25, hybrid and MMR
+  labels, calculator, local/UTC time, source-filtered summaries, heuristic
+  retrieval selection, validation errors, history and clearing were checked.
+  Existing ingestion, Retrieval Comparison and Document Chat still worked.
+- LLM-driven selection was tested with mocked Ollama clients only. Local
+  Ollama is not installed or running here (`ConnectTimeout`), so no real
+  local model integration test was done. Rule-based selection was the live
+  path on this machine.
+- The existing `test_onnx_evaluation_on_real_dataset_if_available` test now
+  skips when the optional FAISS package cannot be imported. FAISS is an
+  optional dependency and its DLL is blocked on this machine; this exposes
+  no Week 3 regression.
+
 ## Setup (Windows, Python 3.12)
 
 ```bash
@@ -339,12 +517,16 @@ and chunking configuration. Incompatible indexes are rejected.
 .venv\Scripts\python -m pytest -q
 ```
 
-The suite has 315 tests: 288 core/Streamlit tests, 11 FastAPI/API tests
-(`tests/test_api.py`) and 16 retrieval tests (`tests/test_retrieval.py`).
+The suite has 346 tests: 303 existing Week 1-2 tests plus 43 new Week 3
+agent tests (`tests/test_agent_tools.py`, `tests/test_agent.py`,
+`tests/test_agent_api.py`).
 
-Latest full run: **315 passed** in 66.16 s. The run also prints
-harmless warnings from Hugging Face cache symlinks and a renamed
-Sentence Transformers method.
+Latest full run: **342 passed, 4 skipped** in 332.71 s. Three skips are
+existing optional-environment guards. The fourth is the existing ONNX
+real-dataset evaluation test, which now skips because the optional FAISS
+package cannot be imported on this machine. The run also prints harmless
+warnings from Hugging Face cache symlinks and a renamed Sentence
+Transformers method.
 
 ## Run the web app (FastAPI, primary interface)
 
@@ -398,6 +580,13 @@ Document Retrieval and Chunking Analytics".
    semantic retrieval only, suggestion chips, chat bubbles, source
    citations, retrieved passages with method-specific score labels,
    timings, insufficient-evidence messages and clear chat.
+8. **AI Agent**: single agent section with query input, automatic and
+   manual tool selection (all five tools), example prompts, retrieval
+   method, chunking strategy, top-k, MMR lambda, summary length and source
+   controls, Run Agent, Clear History, execution flow, conversation
+   history, tool and selection-mode badges, tool and total times, final
+   answer, citations, sources, expandable passages, expandable tool
+   arguments and execution details, plus loading, empty and error states.
 
 ### FastAPI endpoints
 
@@ -419,13 +608,17 @@ Document Retrieval and Chunking Analytics".
 | GET | `/api/evaluation/report.csv` | Download the CSV comparison |
 | GET | `/api/recommendation?mode=` | Recommendation for one mode |
 | POST | `/api/retrieval/search` | Ranked chunks for one retrieval method (no answer) |
+| GET | `/api/agent/tools` | AI agent tool metadata, mode labels and Ollama status |
+| POST | `/api/agent/run` | Run one AI agent request (one tool per request) |
+| GET | `/api/agent/history` | AI agent history for this session (max 20 entries) |
+| POST | `/api/agent/clear` | Clear AI agent history for this session |
 | GET/POST | `/api/qa` | Chat history or one question (`retrieval_method`, `mmr_lambda`) |
 | POST | `/api/qa/clear` | Clear chat history |
 | POST | `/api/session/clear` | Clear all state for this session |
 
 Sessions: each browser gets an `HttpOnly` cookie `documind_session`. Its
-state (pending uploads, documents, indexes, evaluation, chat history) stays
-in server memory for that session only. Another browser session sees none
+state (pending uploads, documents, indexes, evaluation, chat history, bounded
+agent history) stays in server memory for that session only. Another browser session sees none
 of it. A busy session refuses a second heavy task with HTTP 409, so double
 clicks cannot start duplicate processing. Old sessions are evicted when
 the session limit is reached. Uploads are loaded from a temporary folder
@@ -503,6 +696,15 @@ hybrid = pipeline.search("What is retrieval augmented generation?", "recursive",
 mmr = pipeline.search("What is retrieval augmented generation?", "recursive", top_k=3, method="mmr", mmr_lambda=0.5)
 print(hybrid.retrieval_method, hybrid.score_label)
 print(mmr.retrieval_method, mmr.score_label, mmr.mmr_lambda)
+
+# Week 3 single agent (offline rule-based selection when Ollama is absent)
+from documind.agent import run_agent
+
+result = run_agent("Calculate (12 + 8) * 3 / 5", ollama_status={"available": False})
+print(result.tool, result.answer_text, result.selection_source)
+result = run_agent("What is retrieval augmented generation?", pipeline=pipeline,
+                   ollama_status={"available": False})
+print(result.tool, result.answer_text, len(result.passages), result.citations)
 ```
 
 ## Phase 5: evaluation and recommendation
@@ -697,7 +899,26 @@ print(result.to_dict())            # question, passages, timings, mode label
   code defect was found, and the evaluation label was not changed.
 - **Ollama**: not installed and not running here. Generative mode is
   implemented but only verified with mocked tests. CPU generation speed for
-  a real local model was not measured on this machine.
+  a real local model was not measured on this machine. Week 3 LLM-driven
+  tool selection also uses the optional local Ollama model and was tested
+  with mocked clients only. It uses a JSON prompt with strict validation,
+  not native Ollama function calling, and falls back to offline rules when
+  the model is unavailable, times out or returns invalid output.
+- **Single agent (Week 3)**: one tool runs per request. There is no
+  multi-step planning, tool chaining or autonomous loop. Offline rule-based
+  selection uses keyword rules and can misclassify unusual requests; manual
+  tool choice removes that ambiguity. The calculator uses floating-point
+  arithmetic with fixed length, AST, exponent and result limits. Document
+  summarization is extractive only (no abstractive summary without an LLM).
+  Retrieval Selection is a query-wording heuristic; it does not compare raw
+  scores across retrieval methods, and chunking reuse needs a valid
+  evaluation that matches the current documents. Agent history stays in
+  session memory and is bounded to 20 entries.
+- **FAISS on this machine**: Windows Application Control currently blocks
+  the optional FAISS DLL (`_swigfaiss`). The app used ONNX embeddings with
+  the NumPy vector store for the Week 3 verification, and the
+  `test_onnx_evaluation_on_real_dataset_if_available` test now skips when
+  FAISS cannot be imported. No Week 1-3 code depends on FAISS being present.
 - **Extractive threshold**: `min_similarity = 0.20` is heuristic, not
   calibrated. In a diagnostic on the 5 unanswerable questions, 4 of 5 top
   scores were below 0.20 (highest was 0.366 for the Rust question). A high
